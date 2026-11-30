@@ -104,10 +104,8 @@ fun HomeScreen(
         ) { tab ->
             when (tab) {
                 0 -> HariIniContent(modifier = Modifier.padding(innerPadding))
-                1 -> MatriksScreen(viewModel = viewModel, modifier = Modifier.padding(innerPadding))
-                2 -> PlaceholderPage(title = "Halaman Fokus", modifier = Modifier.padding(innerPadding))
                 1 -> PlaceholderPage(title = "Halaman Matriks", modifier = Modifier.padding(innerPadding))
-                2 -> FokusContent(modifier = Modifier.padding(innerPadding))
+                2 -> PlaceholderPage(title = "Halaman Fokus", modifier = Modifier.padding(innerPadding))
                 3 -> PlaceholderPage(title = "Halaman Statistik", modifier = Modifier.padding(innerPadding))
             }
         }
