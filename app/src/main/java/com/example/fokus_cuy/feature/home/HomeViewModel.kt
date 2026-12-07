@@ -8,7 +8,10 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.fokus_cuy.FokusCuyApplication
 import com.example.fokus_cuy.domain.StreakCalculator
 import com.example.fokus_cuy.domain.model.Quadrant
+import com.example.fokus_cuy.domain.model.Subtask
+import com.example.fokus_cuy.domain.model.Task
 import com.example.fokus_cuy.domain.model.TaskSource
+import java.util.UUID
 import com.example.fokus_cuy.domain.repository.FocusSessionRepository
 import com.example.fokus_cuy.domain.repository.TaskRepository
 import com.example.fokus_cuy.domain.repository.UserRepository
@@ -205,6 +208,56 @@ class HomeViewModel(
                 // Tugas mandiri tanpa subtask
                 taskRepository.toggleTaskCompletion(taskId, !state.isMainTaskChecked)
             }
+        }
+    }
+
+    fun createTask(
+        title: String,
+        quadrant: Quadrant,
+        firstStepTitle: String,
+        pomodoros: Int
+    ) {
+        val cleanTitle = title.trim()
+        if (cleanTitle.isEmpty()) return
+
+        viewModelScope.launch {
+            val user = userRepository.ensureLocalGuestUser()
+            val now = clock.millis()
+            val taskId = UUID.randomUUID().toString()
+            val selectedDate = uiState.value.selectedDate
+
+            val stepText = firstStepTitle.trim()
+            val subtasks = if (stepText.isNotEmpty()) {
+                listOf(
+                    Subtask(
+                        id = UUID.randomUUID().toString(),
+                        taskId = taskId,
+                        title = stepText,
+                        pomodoroEstimate = pomodoros.coerceIn(1, 4),
+                        orderIndex = 0,
+                        isCompleted = false,
+                        createdAt = now,
+                        updatedAt = now
+                    )
+                )
+            } else {
+                emptyList()
+            }
+
+            taskRepository.upsertTask(
+                Task(
+                    id = taskId,
+                    userId = user.id,
+                    title = cleanTitle.take(255),
+                    quadrant = quadrant,
+                    scheduledDate = selectedDate,
+                    source = TaskSource.MANUAL,
+                    isCompleted = false,
+                    createdAt = now,
+                    updatedAt = now,
+                    subtasks = subtasks
+                )
+            )
         }
     }
 

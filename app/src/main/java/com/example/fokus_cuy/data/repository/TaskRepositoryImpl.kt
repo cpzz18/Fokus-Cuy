@@ -22,6 +22,12 @@ class TaskRepositoryImpl(
     private val taskDao = database.taskDao()
     private val subtaskDao = database.subtaskDao()
 
+    override fun observeAllActiveTasks(userId: String): Flow<List<Task>> {
+        return taskDao.observeAllActiveTasks(userId).map { list ->
+            list.map { it.toDomainModel() }
+        }
+    }
+
     override fun observeTasksByDate(userId: String, date: String): Flow<List<Task>> {
         return taskDao.observeTasksByDate(userId, date).map { list ->
             list.map { it.toDomainModel() }

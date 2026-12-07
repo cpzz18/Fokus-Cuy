@@ -65,6 +65,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.fokus_cuy.feature.auth.LoginBottomSheet
+import com.example.fokus_cuy.feature.fokus.FokusViewModel
 import kotlinx.coroutines.delay
 import kotlin.math.cos
 import kotlin.math.sin
@@ -316,7 +319,9 @@ fun FokusScreen(
     onTestFlow: (Int) -> Unit = {},
     onOpenLogin: () -> Unit = {},
     onSwitchAccount: () -> Unit = {},
-    onLogout: () -> Unit = {}
+    onLogout: () -> Unit = {},
+    onSaveParkedThought: (String) -> Unit = {},
+    onSessionCompleted: (mode: FokusMode, durationSec: Int, selectedStepId: Int, markDone: Boolean) -> Unit = { _, _, _, _ -> }
 ) {
     // STATE (keadaan tampilan)
     // mode: mode timer yang sedang dipilih.
@@ -387,6 +392,7 @@ fun FokusScreen(
     // Menutup dialog selesai. Jika pengguna memilih menandai tugas selesai,
     // ID dimasukkan ke state lokal dan diteruskan melalui callback ke halaman induk.
     fun closeCompleteDialog() {
+        onSessionCompleted(mode, mode.minutes * 60, selectedId, markDone)
         if (markDone) {
             if (!doneIds.contains(selectedId)) doneIds.add(selectedId)
             onSubTaskDone(selectedId)
@@ -529,6 +535,7 @@ fun FokusScreen(
                 val note = parkThoughtText.trim()
                 if (note.isNotEmpty()) {
                     parkedThoughts.add(note)
+                    onSaveParkedThought(note)
                     parkThoughtText = ""
                 }
                 showParkThoughtDialog = false
@@ -1646,6 +1653,35 @@ private fun FkFokusScreenPreview() {
  *  ( enu navigasi bawah dengan tab Fokus yang sedang aktif.)
  */
 @Composable
-fun FokusContent(modifier: Modifier = Modifier) {
-    FokusScreen(modifier = modifier)
+fun FokusContent(
+    modifier: Modifier = Modifier,
+    onNavigateToStats: () -> Unit = {},
+    viewModel: FokusViewModel = viewModel(factory = FokusViewModel.Factory)
+) {
+    val uiState by viewModel.uiState.collectAsState()
+    var showLoginSheet by remember { mutableStateOf(false) }
+
+    FokusScreen(
+        modifier = modifier,
+        userName = uiState.userName,
+        streakDays = uiState.streakDays,
+        groups = uiState.taskGroups.ifEmpty { sampleTaskGroups },
+        initialSelectedId = uiState.initialSelectedStepId,
+        onSubTaskDone = viewModel::markStepDone,
+        onOpenStatistics = onNavigateToStats,
+        onOpenLogin = { showLoginSheet = true },
+        onSwitchAccount = { showLoginSheet = true },
+        onLogout = viewModel::logoutToGuest,
+        onSaveParkedThought = viewModel::saveParkedThought,
+        onSessionCompleted = viewModel::recordSessionCompleted
+    )
+
+    if (showLoginSheet) {
+        LoginBottomSheet(
+            currentUser = uiState.currentUser,
+            onDismissRequest = { showLoginSheet = false },
+            onLoginSuccess = viewModel::loginStudent,
+            onLogout = viewModel::logoutToGuest
+        )
+    }
 }

@@ -10,4 +10,6 @@ interface FocusSessionRepository {
     fun findRunningSession(userId: String): Flow<FocusSession?>
     fun observeFocusDays(userId: String): Flow<Set<LocalDate>>
     fun observeTodayFocusMinutes(userId: String, today: LocalDate): Flow<Int>
+    fun observeTotalFocusMinutes(userId: String): Flow<Int>
+    fun observeCompletedSessionsInRange(userId: String, startDate: LocalDate, endDateInclusive: LocalDate): Flow<List<FocusSession>>
 }

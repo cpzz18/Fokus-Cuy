@@ -16,6 +16,17 @@ interface TaskDao {
         """
         SELECT * FROM tasks 
         WHERE user_id = :userId 
+          AND deleted_at IS NULL 
+        ORDER BY created_at ASC
+        """
+    )
+    fun observeAllActiveTasks(userId: String): Flow<List<TaskWithSubtasks>>
+
+    @Transaction
+    @Query(
+        """
+        SELECT * FROM tasks 
+        WHERE user_id = :userId 
           AND scheduled_date = :scheduledDate 
           AND deleted_at IS NULL 
         ORDER BY created_at ASC

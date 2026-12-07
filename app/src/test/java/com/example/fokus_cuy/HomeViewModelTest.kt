@@ -238,6 +238,12 @@ class HomeViewModelTest {
     private class FakeTaskRepository : TaskRepository {
         private val tasksFlow = MutableStateFlow<Map<String, Task>>(emptyMap())
 
+        override fun observeAllActiveTasks(userId: String): Flow<List<Task>> {
+            return tasksFlow.map { map ->
+                map.values.filter { it.userId == userId && it.deletedAt == null }
+            }
+        }
+
         override fun observeTasksByDate(userId: String, date: String): Flow<List<Task>> {
             return tasksFlow.map { map ->
                 map.values.filter { it.userId == userId && it.scheduledDate == date && it.deletedAt == null }
@@ -313,6 +319,12 @@ class HomeViewModelTest {
         override fun findRunningSession(userId: String): Flow<FocusSession?> = MutableStateFlow(null)
         override fun observeFocusDays(userId: String): Flow<Set<LocalDate>> = focusDaysFlow
         override fun observeTodayFocusMinutes(userId: String, today: LocalDate): Flow<Int> = MutableStateFlow(0)
+        override fun observeTotalFocusMinutes(userId: String): Flow<Int> = MutableStateFlow(0)
+        override fun observeCompletedSessionsInRange(
+            userId: String,
+            startDate: LocalDate,
+            endDateInclusive: LocalDate
+        ): Flow<List<FocusSession>> = MutableStateFlow(emptyList())
     }
 
     private class FakeUserRepository(initialUser: User? = null) : UserRepository {

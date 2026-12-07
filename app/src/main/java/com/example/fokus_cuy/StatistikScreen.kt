@@ -77,6 +77,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.fokus_cuy.domain.model.DistractionNote
+import com.example.fokus_cuy.feature.statistik.StatistikViewModel
 import kotlinx.coroutines.delay
 
 // ==========================================
@@ -106,15 +110,19 @@ fun StatistikScreen(
     jamFokus: Double = 12.8,
     langkahTuntas: Int = 5,
     hariKonsisten: Int = 5,
+    menitMingguan: List<Int>? = null,
+    catatanEksternal: List<DistractionNote>? = null,
+    onConvertNoteToTask: (String, String) -> Unit = { _, _ -> },
+    onDeleteNote: (String) -> Unit = {},
     onSimpanTugas: (String, String) -> Unit = { _, _ -> }
 ) {
-    // State dan Data Dummy Statistik Harian
+    // State dan Data Statistik Harian (real jika disuplai ViewModel, fallback untuk Preview)
     val hari = listOf("Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min")
     val hariPenuh = listOf("Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu")
-    val menit = listOf(120, 95, 135, 165, 110, 60, 85)
+    val menit = menitMingguan?.takeIf { it.size == 7 } ?: listOf(120, 95, 135, 165, 110, 60, 85)
 
     var terpilih by remember { mutableStateOf(6) } // Menyimpan hari grafik yang diklik
-    var idCatatanAktif by remember { mutableStateOf<Int?>(null) } // Status expand catatan
+    var idCatatanAktif by remember { mutableStateOf<String?>(null) } // Status expand catatan
     var kuadranPilihan by remember { mutableStateOf("Q4") } // Pilihan kuadran Eisenhower
 
     var showNotif by remember { mutableStateOf(false) } // Status tampil pop-up notifikasi
@@ -417,6 +425,10 @@ fun StatistikScreen(
             // 8. BRANKAS PARKIR PIKIRAN (CATATAN DISTRAKSI)
             // ==========================================
             KartuPutih {
+                val daftarCatatan = catatanEksternal?.mapIndexed { idx, note ->
+                    Triple(note.id, Catatan(idx + 1, note.content), true)
+                } ?: catatan.toList().map { Triple(it.id.toString(), it, false) }
+
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
@@ -434,7 +446,7 @@ fun StatistikScreen(
                     }
                     Spacer(Modifier.width(12.dp))
                     Text(
-                        text = "Brankas Parkir Pikiran (${catatan.size} Catatan)",
+                        text = "Brankas Parkir Pikiran (${daftarCatatan.size} Catatan)",
                         fontSize = 17.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = TextDark
@@ -452,7 +464,7 @@ fun StatistikScreen(
 
                 Spacer(Modifier.height(16.dp))
 
-                if (catatan.isEmpty()) {
+                if (daftarCatatan.isEmpty()) {
                     Text(
                         text = "Brankas kosong. Pikiranmu lega, Cuy!",
                         fontSize = 14.sp,
@@ -461,25 +473,33 @@ fun StatistikScreen(
                     )
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        catatan.toList().forEach { item ->
+                        daftarCatatan.forEach { (rawId, item, isRealNote) ->
                             ItemCatatanPikiran(
                                 item = item,
-                                isExpanded = idCatatanAktif == item.id,
+                                isExpanded = idCatatanAktif == rawId,
                                 kuadranPilihan = kuadranPilihan,
                                 onJadikanTugasClick = {
-                                    idCatatanAktif = if (idCatatanAktif == item.id) null else item.id
+                                    idCatatanAktif = if (idCatatanAktif == rawId) null else rawId
                                 },
                                 onPilihKuadran = { kuadranPilihan = it },
                                 onSimpanBaru = {
-                                    onSimpanTugas(item.teks, kuadranPilihan)
+                                    if (isRealNote) {
+                                        onConvertNoteToTask(rawId, kuadranPilihan)
+                                    } else {
+                                        onSimpanTugas(item.teks, kuadranPilihan)
+                                        catatan.remove(item)
+                                    }
                                     savedTaskText = item.teks
                                     showNotif = true
-                                    catatan.remove(item)
                                     idCatatanAktif = null
                                 },
                                 onHapus = {
-                                    catatan.remove(item)
-                                    if (idCatatanAktif == item.id) idCatatanAktif = null
+                                    if (isRealNote) {
+                                        onDeleteNote(rawId)
+                                    } else {
+                                        catatan.remove(item)
+                                    }
+                                    if (idCatatanAktif == rawId) idCatatanAktif = null
                                 }
                             )
                         }
@@ -858,4 +878,22 @@ private fun ItemCatatanPikiran(
             }
         }
     }
+}
+
+@Composable
+fun StatistikContent(
+    modifier: Modifier = Modifier,
+    viewModel: StatistikViewModel = viewModel(factory = StatistikViewModel.Factory)
+) {
+    val uiState by viewModel.uiState.collectAsState()
+    StatistikScreen(
+        modifier = modifier,
+        jamFokus = uiState.totalFocusHours,
+        langkahTuntas = uiState.completedStepsCount,
+        hariKonsisten = uiState.streakDays,
+        menitMingguan = uiState.weeklyMinutes,
+        catatanEksternal = uiState.parkedNotes,
+        onConvertNoteToTask = viewModel::convertNoteToTask,
+        onDeleteNote = viewModel::resolveNote
+    )
 }

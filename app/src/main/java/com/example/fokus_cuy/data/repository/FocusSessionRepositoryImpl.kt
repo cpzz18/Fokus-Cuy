@@ -46,4 +46,20 @@ class FocusSessionRepositoryImpl(
         val endOfDayMillis = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
         return focusSessionDao.observeFocusMinutesForDateRange(userId, startOfDayMillis, endOfDayMillis)
     }
+
+    override fun observeTotalFocusMinutes(userId: String): Flow<Int> {
+        return focusSessionDao.observeTotalFocusMinutes(userId)
+    }
+
+    override fun observeCompletedSessionsInRange(
+        userId: String,
+        startDate: LocalDate,
+        endDateInclusive: LocalDate
+    ): Flow<List<FocusSession>> {
+        val zone = clock.zone
+        val startMillis = startDate.atStartOfDay(zone).toInstant().toEpochMilli()
+        val endMillis = endDateInclusive.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        return focusSessionDao.observeCompletedSessionsInRange(userId, startMillis, endMillis)
+            .map { list -> list.map { it.toDomainModel() } }
+    }
 }

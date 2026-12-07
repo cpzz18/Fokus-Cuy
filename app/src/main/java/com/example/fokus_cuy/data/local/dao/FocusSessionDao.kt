@@ -49,4 +49,32 @@ interface FocusSessionDao {
         startOfDayMillis: Long,
         endOfDayMillis: Long
     ): Flow<Int>
+
+    @Query(
+        """
+        SELECT COALESCE(SUM(actual_duration_sec), 0) / 60 
+        FROM focus_sessions 
+        WHERE user_id = :userId 
+          AND status = 'COMPLETED' 
+          AND mode != 'BREAK'
+        """
+    )
+    fun observeTotalFocusMinutes(userId: String): Flow<Int>
+
+    @Query(
+        """
+        SELECT * FROM focus_sessions 
+        WHERE user_id = :userId 
+          AND status = 'COMPLETED' 
+          AND mode != 'BREAK' 
+          AND started_at >= :startMillis 
+          AND started_at < :endMillis 
+        ORDER BY started_at ASC
+        """
+    )
+    fun observeCompletedSessionsInRange(
+        userId: String,
+        startMillis: Long,
+        endMillis: Long
+    ): Flow<List<FocusSessionEntity>>
 }

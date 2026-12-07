@@ -6,7 +6,6 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-<<<<<<< Updated upstream
 @Entity(
     tableName = "tasks",
     foreignKeys = [
@@ -15,38 +14,6 @@ import androidx.room.PrimaryKey
             parentColumns = ["id"],
             childColumns = ["user_id"],
             onDelete = ForeignKey.CASCADE
-=======
-@Entity(tableName = "tasks")
-data class TaskEntity(
-    @PrimaryKey(autoGenerate = true)
-    val id: Long = 0,
-    val title: String,
-    val description: String = "",
-    @ColumnInfo(name = "is_completed")
-    val isCompleted: Boolean = false,
-    @ColumnInfo(name = "quadrant")
-    val quadrant: String = "Q1",
-    @ColumnInfo(name = "created_at")
-    val createdAt: Long = System.currentTimeMillis()
-) {
-    fun toDomain(): TaskItem = TaskItem(
-        id = id,
-        title = title,
-        description = description,
-        isCompleted = isCompleted,
-        quadrant = quadrant,
-        createdAt = createdAt
-    )
-
-    companion object {
-        fun fromDomain(task: TaskItem): TaskEntity = TaskEntity(
-            id = task.id,
-            title = task.title,
-            description = task.description,
-            isCompleted = task.isCompleted,
-            quadrant = task.quadrant,
-            createdAt = task.createdAt
->>>>>>> Stashed changes
         )
     ],
     indices = [

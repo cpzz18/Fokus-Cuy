@@ -47,35 +47,38 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.fokus_cuy.CardWhite
-import com.example.fokus_cuy.CheckIcon
-import com.example.fokus_cuy.ClockIcon
-import com.example.fokus_cuy.CompassIcon
-import com.example.fokus_cuy.CreamBg
-import com.example.fokus_cuy.DarkText
-import com.example.fokus_cuy.FlameIcon
-import com.example.fokus_cuy.FokusLogoIcon
-import com.example.fokus_cuy.GrayText
-import com.example.fokus_cuy.GridIcon
-import com.example.fokus_cuy.IconButtonBg
-import com.example.fokus_cuy.InkBg
-import com.example.fokus_cuy.InkBorder
-import com.example.fokus_cuy.LayersIcon
-import com.example.fokus_cuy.LightBorder
-import com.example.fokus_cuy.OrangeAccent
-import com.example.fokus_cuy.PlayTriangleIcon
-import com.example.fokus_cuy.PressableSurface
-import com.example.fokus_cuy.SparkleIcon
-import com.example.fokus_cuy.SpeakerIcon
-import com.example.fokus_cuy.StreakBg
-import com.example.fokus_cuy.StreakBorder
-import com.example.fokus_cuy.YellowBorder
-import com.example.fokus_cuy.YellowPrimary
-import com.example.fokus_cuy.bounceClick
-import com.example.fokus_cuy.domain.model.TaskItem
-import com.example.fokus_cuy.entrance
-import com.example.fokus_cuy.innerHighlight
-import com.example.fokus_cuy.ui.tasks.TaskViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.fokus_cuy.core.designsystem.component.PressableSurface
+import com.example.fokus_cuy.core.designsystem.icon.CheckIcon
+import com.example.fokus_cuy.core.designsystem.icon.ClockIcon
+import com.example.fokus_cuy.core.designsystem.icon.CompassIcon
+import com.example.fokus_cuy.core.designsystem.icon.FlameIcon
+import com.example.fokus_cuy.core.designsystem.icon.FokusLogoIcon
+import com.example.fokus_cuy.core.designsystem.icon.GridIcon
+import com.example.fokus_cuy.core.designsystem.icon.LayersIcon
+import com.example.fokus_cuy.core.designsystem.icon.PlayTriangleIcon
+import com.example.fokus_cuy.core.designsystem.icon.SparkleIcon
+import com.example.fokus_cuy.core.designsystem.icon.SpeakerIcon
+import com.example.fokus_cuy.core.designsystem.modifier.bounceClick
+import com.example.fokus_cuy.core.designsystem.modifier.entrance
+import com.example.fokus_cuy.core.designsystem.modifier.innerHighlight
+import com.example.fokus_cuy.core.designsystem.theme.CardWhite
+import com.example.fokus_cuy.core.designsystem.theme.CreamBg
+import com.example.fokus_cuy.core.designsystem.theme.DarkText
+import com.example.fokus_cuy.core.designsystem.theme.GrayText
+import com.example.fokus_cuy.core.designsystem.theme.IconButtonBg
+import com.example.fokus_cuy.core.designsystem.theme.InkBg
+import com.example.fokus_cuy.core.designsystem.theme.InkBorder
+import com.example.fokus_cuy.core.designsystem.theme.LightBorder
+import com.example.fokus_cuy.core.designsystem.theme.OrangeAccent
+import com.example.fokus_cuy.core.designsystem.theme.StreakBg
+import com.example.fokus_cuy.core.designsystem.theme.StreakBorder
+import com.example.fokus_cuy.core.designsystem.theme.YellowBorder
+import com.example.fokus_cuy.core.designsystem.theme.YellowPrimary
+import com.example.fokus_cuy.domain.model.Quadrant
+import com.example.fokus_cuy.domain.model.Task
+import com.example.fokus_cuy.domain.model.TaskSource
+import com.example.fokus_cuy.feature.auth.LoginBottomSheet
 
 /** Definisi 4 Kuadran Eisenhower sesuai dengan desain Figma */
 enum class EisenhowerQuadrant(
@@ -131,54 +134,41 @@ enum class EisenhowerQuadrant(
     }
 }
 
-/** Data metadata tugas untuk subtask & sesi pomodoro (sesuai screenshot) */
+/** Data metadata tugas untuk subtask & sesi pomodoro */
 data class TaskMetadata(
     val completedSubtasks: Int,
     val totalSubtasks: Int,
     val sessions: Int
 )
 
-/** Sample fallback data persis sesuai dengan desain di screenshot */
-private val sampleTasksWithMeta = listOf(
-    Pair(
-        TaskItem(id = 1, title = "Laporan Akhir Praktikum Basis Data", description = "Query SQL & Relasi Tabel", isCompleted = false, quadrant = "q1"),
-        TaskMetadata(completedSubtasks = 2, totalSubtasks = 5, sessions = 7)
-    ),
-    Pair(
-        TaskItem(id = 2, title = "Revisi Proposal Skripsi Bab 2 Kajian Pustaka", description = "Metodologi penelitian", isCompleted = false, quadrant = "q1"),
-        TaskMetadata(completedSubtasks = 1, totalSubtasks = 3, sessions = 5)
-    ),
-    Pair(
-        TaskItem(id = 3, title = "Proyek Desain UI/UX Design System Fokuscuy", description = "Design system & komponen", isCompleted = false, quadrant = "q2"),
-        TaskMetadata(completedSubtasks = 1, totalSubtasks = 3, sessions = 6)
-    ),
-    Pair(
-        TaskItem(id = 4, title = "Kirim Bukti Pembayaran UKT Semester Genap", description = "Konfirmasi pembayaran", isCompleted = false, quadrant = "q3"),
-        TaskMetadata(completedSubtasks = 1, totalSubtasks = 2, sessions = 2)
-    ),
-    Pair(
-        TaskItem(id = 5, title = "Koleksi Inspirasi Desain Web Portofolio Akhir", description = "Cek tren UI/UX terbaru", isCompleted = false, quadrant = "q4"),
-        TaskMetadata(completedSubtasks = 0, totalSubtasks = 2, sessions = 2)
-    )
+private fun Task.toMetadata(): TaskMetadata = TaskMetadata(
+    completedSubtasks = subtasks.count { it.isCompleted },
+    totalSubtasks = subtasks.size,
+    sessions = subtasks.sumOf { it.pomodoroEstimate }.coerceAtLeast(1)
 )
+
+private fun Quadrant.toEisenhower(): EisenhowerQuadrant = when (this) {
+    Quadrant.Q1 -> EisenhowerQuadrant.Q1
+    Quadrant.Q2 -> EisenhowerQuadrant.Q2
+    Quadrant.Q3 -> EisenhowerQuadrant.Q3
+    Quadrant.Q4 -> EisenhowerQuadrant.Q4
+}
+
+private fun EisenhowerQuadrant.toDomainQuadrant(): Quadrant = when (this) {
+    EisenhowerQuadrant.Q1 -> Quadrant.Q1
+    EisenhowerQuadrant.Q2 -> Quadrant.Q2
+    EisenhowerQuadrant.Q3 -> Quadrant.Q3
+    EisenhowerQuadrant.Q4 -> Quadrant.Q4
+}
 
 @Composable
 fun MatriksScreen(
-    viewModel: TaskViewModel,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    viewModel: MatriksViewModel = viewModel(factory = MatriksViewModel.Factory)
 ) {
     val uiState by viewModel.uiState.collectAsState()
-
-    var tasksState by remember { mutableStateOf<List<Pair<TaskItem, TaskMetadata>>>(emptyList()) }
-
-    val allTasksWithMeta = if (uiState.tasks.isEmpty()) {
-        if (tasksState.isEmpty()) sampleTasksWithMeta else tasksState
-    } else {
-        uiState.tasks.map { task ->
-            val meta = sampleTasksWithMeta.find { it.first.id == task.id }?.second
-                ?: TaskMetadata(completedSubtasks = 1, totalSubtasks = 2, sessions = 3)
-            Pair(task, meta)
-        }
+    val allTasksWithMeta = remember(uiState.tasks) {
+        uiState.tasks.map { it to it.toMetadata() }
     }
 
     // viewMode: "grid" (Grid 2x2) atau "tab" (Tab Kuadran)
@@ -192,6 +182,7 @@ fun MatriksScreen(
 
     var showProfileBottomSheet by remember { mutableStateOf(false) }
     var showCompassBottomSheet by remember { mutableStateOf(false) }
+    var showLoginBottomSheet by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -254,15 +245,10 @@ fun MatriksScreen(
                 if (mode == "grid") {
                     Grid2x2Content(
                         tasksWithMeta = allTasksWithMeta,
-                        onToggleTask = { task -> viewModel.toggleTask(task) },
-                        onDeleteTask = { task -> viewModel.deleteTask(task) },
+                        onToggleTask = viewModel::toggleTask,
+                        onDeleteTask = viewModel::deleteTask,
                         onMoveQuadrant = { task, newQ ->
-                            val updated = allTasksWithMeta.map {
-                                if (it.first.id == task.id) Pair(it.first.copy(quadrant = newQ.code), it.second)
-                                else it
-                            }
-                            tasksState = updated
-                            viewModel.toggleTask(task.copy(quadrant = newQ.code, isCompleted = !task.isCompleted))
+                            viewModel.moveTaskQuadrant(task, newQ.toDomainQuadrant())
                         },
                         onAddInQuadrant = { q ->
                             initialQuadrantForImport = q
@@ -273,16 +259,11 @@ fun MatriksScreen(
                 } else {
                     TabSingleQuadrantContent(
                         quadrant = activeQuadrantTab,
-                        tasksWithMeta = allTasksWithMeta.filter { EisenhowerQuadrant.fromCode(it.first.quadrant) == activeQuadrantTab },
-                        onToggleTask = { task -> viewModel.toggleTask(task) },
-                        onDeleteTask = { task -> viewModel.deleteTask(task) },
+                        tasksWithMeta = allTasksWithMeta.filter { it.first.quadrant.toEisenhower() == activeQuadrantTab },
+                        onToggleTask = viewModel::toggleTask,
+                        onDeleteTask = viewModel::deleteTask,
                         onMoveQuadrant = { task, newQ ->
-                            val updated = allTasksWithMeta.map {
-                                if (it.first.id == task.id) Pair(it.first.copy(quadrant = newQ.code), it.second)
-                                else it
-                            }
-                            tasksState = updated
-                            viewModel.toggleTask(task.copy(quadrant = newQ.code, isCompleted = !task.isCompleted))
+                            viewModel.moveTaskQuadrant(task, newQ.toDomainQuadrant())
                         },
                         onAddInQuadrant = { q ->
                             initialQuadrantForImport = q
@@ -301,19 +282,13 @@ fun MatriksScreen(
             onDismissRequest = { showImportBottomSheet = false },
             initialQuadrant = initialQuadrantForImport,
             isDirectPdfImport = isDirectPdfImport,
-            onSaveTask = { newTask, subtasks ->
-                viewModel.onTitleChange(newTask.title)
-                viewModel.addTask()
-
-                val newPair = Pair(
-                    newTask.copy(id = System.currentTimeMillis()),
-                    TaskMetadata(
-                        completedSubtasks = 1,
-                        totalSubtasks = subtasks.size,
-                        sessions = subtasks.sumOf { it.second }
-                    )
+            onSaveTask = { title, quadrant, subtasks ->
+                viewModel.saveNewTask(
+                    title = title,
+                    quadrant = quadrant.toDomainQuadrant(),
+                    subtasks = subtasks,
+                    source = if (isDirectPdfImport) TaskSource.AI_PDF else TaskSource.MANUAL
                 )
-                tasksState = tasksState + newPair
                 showImportBottomSheet = false
             }
         )
@@ -329,7 +304,20 @@ fun MatriksScreen(
     // Modal BottomSheet Dialog "Panduan 4 Alur Prototipe PRD"
     if (showCompassBottomSheet) {
         CompassGuideBottomSheet(
-            onDismissRequest = { showCompassBottomSheet = false }
+            onDismissRequest = { showCompassBottomSheet = false },
+            onOpenLogin = {
+                showCompassBottomSheet = false
+                showLoginBottomSheet = true
+            }
+        )
+    }
+
+    if (showLoginBottomSheet) {
+        LoginBottomSheet(
+            currentUser = uiState.currentUser,
+            onDismissRequest = { showLoginBottomSheet = false },
+            onLoginSuccess = viewModel::loginStudent,
+            onLogout = viewModel::logoutToGuest
         )
     }
 }
@@ -636,7 +624,7 @@ private fun ViewModeSwitcher(
 private fun QuadrantTabSelector(
     quadrants: List<EisenhowerQuadrant>,
     activeTab: EisenhowerQuadrant,
-    tasks: List<TaskItem>,
+    tasks: List<Task>,
     onTabSelected: (EisenhowerQuadrant) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -646,7 +634,7 @@ private fun QuadrantTabSelector(
     ) {
         quadrants.forEach { q ->
             val isActive = activeTab == q
-            val count = tasks.count { EisenhowerQuadrant.fromCode(it.quadrant) == q }
+            val count = tasks.count { it.quadrant.toEisenhower() == q }
 
             Surface(
                 color = if (isActive) q.bg else CardWhite,
@@ -686,10 +674,10 @@ private fun QuadrantTabSelector(
 /** Tampilan Grid 2x2 (Vertikal List Kuadran) */
 @Composable
 private fun Grid2x2Content(
-    tasksWithMeta: List<Pair<TaskItem, TaskMetadata>>,
-    onToggleTask: (TaskItem) -> Unit,
-    onDeleteTask: (TaskItem) -> Unit,
-    onMoveQuadrant: (TaskItem, EisenhowerQuadrant) -> Unit,
+    tasksWithMeta: List<Pair<Task, TaskMetadata>>,
+    onToggleTask: (Task) -> Unit,
+    onDeleteTask: (Task) -> Unit,
+    onMoveQuadrant: (Task, EisenhowerQuadrant) -> Unit,
     onAddInQuadrant: (EisenhowerQuadrant) -> Unit
 ) {
     Column(
@@ -701,7 +689,7 @@ private fun Grid2x2Content(
         EisenhowerQuadrant.entries.forEachIndexed { index, q ->
             QuadrantSection(
                 quadrant = q,
-                tasks = tasksWithMeta.filter { EisenhowerQuadrant.fromCode(it.first.quadrant) == q },
+                tasks = tasksWithMeta.filter { it.first.quadrant.toEisenhower() == q },
                 onToggleTask = onToggleTask,
                 onDeleteTask = onDeleteTask,
                 onMoveQuadrant = onMoveQuadrant,
@@ -719,10 +707,10 @@ private fun Grid2x2Content(
 @Composable
 private fun TabSingleQuadrantContent(
     quadrant: EisenhowerQuadrant,
-    tasksWithMeta: List<Pair<TaskItem, TaskMetadata>>,
-    onToggleTask: (TaskItem) -> Unit,
-    onDeleteTask: (TaskItem) -> Unit,
-    onMoveQuadrant: (TaskItem, EisenhowerQuadrant) -> Unit,
+    tasksWithMeta: List<Pair<Task, TaskMetadata>>,
+    onToggleTask: (Task) -> Unit,
+    onDeleteTask: (Task) -> Unit,
+    onMoveQuadrant: (Task, EisenhowerQuadrant) -> Unit,
     onAddInQuadrant: (EisenhowerQuadrant) -> Unit
 ) {
     Column(
@@ -747,10 +735,10 @@ private fun TabSingleQuadrantContent(
 @Composable
 private fun QuadrantSection(
     quadrant: EisenhowerQuadrant,
-    tasks: List<Pair<TaskItem, TaskMetadata>>,
-    onToggleTask: (TaskItem) -> Unit,
-    onDeleteTask: (TaskItem) -> Unit,
-    onMoveQuadrant: (TaskItem, EisenhowerQuadrant) -> Unit,
+    tasks: List<Pair<Task, TaskMetadata>>,
+    onToggleTask: (Task) -> Unit,
+    onDeleteTask: (Task) -> Unit,
+    onMoveQuadrant: (Task, EisenhowerQuadrant) -> Unit,
     onAddClick: () -> Unit,
     expanded: Boolean,
     modifier: Modifier = Modifier
@@ -879,7 +867,7 @@ private fun QuadrantSection(
 /** Card Item Tugas di Kuadran */
 @Composable
 private fun MatriksTaskCard(
-    task: TaskItem,
+    task: Task,
     metadata: TaskMetadata,
     quadrant: EisenhowerQuadrant,
     onToggle: () -> Unit,
@@ -1060,7 +1048,8 @@ private fun MatriksTaskCard(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CompassGuideBottomSheet(
-    onDismissRequest: () -> Unit
+    onDismissRequest: () -> Unit,
+    onOpenLogin: () -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -1175,7 +1164,7 @@ fun CompassGuideBottomSheet(
                         Surface(
                             color = InkBg,
                             shape = RoundedCornerShape(50),
-                            modifier = Modifier.bounceClick { }
+                            modifier = Modifier.bounceClick { onOpenLogin() }
                         ) {
                             Text(
                                 text = "Buka Login",
@@ -1653,7 +1642,7 @@ fun ProfileBottomSheet(
 @Composable
 fun ImportPdfBottomSheet(
     onDismissRequest: () -> Unit,
-    onSaveTask: (TaskItem, List<Pair<String, Int>>) -> Unit,
+    onSaveTask: (String, EisenhowerQuadrant, List<Pair<String, Int>>) -> Unit,
     initialQuadrant: EisenhowerQuadrant = EisenhowerQuadrant.Q1,
     isDirectPdfImport: Boolean = false
 ) {
@@ -2190,10 +2179,8 @@ fun ImportPdfBottomSheet(
                     onClick = {
                         if (taskTitle.isNotBlank()) {
                             onSaveTask(
-                                TaskItem(
-                                    title = taskTitle,
-                                    quadrant = selectedQuadrant.code
-                                ),
+                                taskTitle,
+                                selectedQuadrant,
                                 subtasks
                             )
                         }

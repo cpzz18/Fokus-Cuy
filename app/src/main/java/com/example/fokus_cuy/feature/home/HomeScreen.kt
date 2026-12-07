@@ -46,15 +46,18 @@ import com.example.fokus_cuy.core.designsystem.theme.Q1Bg
 import com.example.fokus_cuy.core.designsystem.theme.Q1Border
 import com.example.fokus_cuy.core.designsystem.theme.Vanilla
 import com.example.fokus_cuy.core.designsystem.theme.WarmBorder
+import com.example.fokus_cuy.FokusContent
+import com.example.fokus_cuy.StatistikContent
+import com.example.fokus_cuy.feature.home.component.AddTaskBottomSheet
 import com.example.fokus_cuy.feature.home.component.BottomNavBar
 import com.example.fokus_cuy.feature.home.component.DopamineQuoteCard
 import com.example.fokus_cuy.feature.home.component.FocusProgressCard
 import com.example.fokus_cuy.feature.home.component.HomeHeader
 import com.example.fokus_cuy.feature.home.component.MainTaskCard
 import com.example.fokus_cuy.feature.home.component.NewTaskFab
-import com.example.fokus_cuy.feature.home.component.PlaceholderPage
 import com.example.fokus_cuy.feature.home.component.WeekCalendarCard
 import com.example.fokus_cuy.navigation.AppDestination
+import com.example.fokus_cuy.ui.matriks.MatriksScreen
 
 @Composable
 fun HomeScreen(
@@ -63,6 +66,7 @@ fun HomeScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     var currentDestination by remember { mutableStateOf(AppDestination.TODAY) }
+    var showAddTaskSheet by remember { mutableStateOf(false) }
 
     Scaffold(
         modifier = modifier,
@@ -79,7 +83,7 @@ fun HomeScreen(
                 enter = fadeIn(tween(220)) + scaleIn(initialScale = 0.85f, animationSpec = tween(220)),
                 exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.85f, animationSpec = tween(150))
             ) {
-                NewTaskFab(onClick = { /* Buka form task baru */ })
+                NewTaskFab(onClick = { showAddTaskSheet = true })
             }
         }
     ) { innerPadding ->
@@ -94,22 +98,28 @@ fun HomeScreen(
                     onDaySelected = viewModel::selectDay,
                     onNextQuote = viewModel::nextQuote,
                     onToggleMainTask = viewModel::toggleMainTask,
+                    onAddTaskClick = { showAddTaskSheet = true },
                     modifier = Modifier.padding(innerPadding)
                 )
-                AppDestination.MATRIX -> PlaceholderPage(
-                    title = "Halaman Matriks",
+                AppDestination.MATRIX -> MatriksScreen(
                     modifier = Modifier.padding(innerPadding)
                 )
-                AppDestination.FOCUS -> PlaceholderPage(
-                    title = "Halaman Fokus",
+                AppDestination.FOCUS -> FokusContent(
+                    onNavigateToStats = { currentDestination = AppDestination.STATS },
                     modifier = Modifier.padding(innerPadding)
                 )
-                AppDestination.STATS -> PlaceholderPage(
-                    title = "Halaman Statistik",
+                AppDestination.STATS -> StatistikContent(
                     modifier = Modifier.padding(innerPadding)
                 )
             }
         }
+    }
+
+    if (showAddTaskSheet) {
+        AddTaskBottomSheet(
+            onDismissRequest = { showAddTaskSheet = false },
+            onSaveTask = viewModel::createTask
+        )
     }
 }
 
@@ -119,6 +129,7 @@ fun TodayContent(
     onDaySelected: (Int) -> Unit,
     onNextQuote: () -> Unit,
     onToggleMainTask: () -> Unit,
+    onAddTaskClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -206,7 +217,9 @@ fun TodayContent(
                     letterSpacing = 0.1.sp,
                     modifier = Modifier
                         .offset(x = 8.dp)
-                        .bounceClick(pressedScale = 0.92f, shape = RoundedCornerShape(50)) { }
+                        .bounceClick(pressedScale = 0.92f, shape = RoundedCornerShape(50)) {
+                            onAddTaskClick()
+                        }
                         .padding(horizontal = 8.dp, vertical = 6.dp)
                 )
             }

@@ -6,6 +6,7 @@ import com.example.fokus_cuy.domain.model.Task
 import kotlinx.coroutines.flow.Flow
 
 interface TaskRepository {
+    fun observeAllActiveTasks(userId: String): Flow<List<Task>>
     fun observeTasksByDate(userId: String, date: String): Flow<List<Task>>
     fun observeTasksByQuadrant(userId: String, quadrant: Quadrant): Flow<List<Task>>
     fun getTaskById(taskId: String): Flow<Task?>
