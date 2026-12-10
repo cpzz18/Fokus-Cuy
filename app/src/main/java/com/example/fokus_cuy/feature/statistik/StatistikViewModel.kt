@@ -7,8 +7,10 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.fokus_cuy.FokusCuyApplication
 import com.example.fokus_cuy.domain.StreakCalculator
+import com.example.fokus_cuy.domain.model.AuthProvider
 import com.example.fokus_cuy.domain.model.DistractionNote
 import com.example.fokus_cuy.domain.model.Quadrant
+import com.example.fokus_cuy.domain.model.User
 import com.example.fokus_cuy.domain.repository.DistractionRepository
 import com.example.fokus_cuy.domain.repository.FocusSessionRepository
 import com.example.fokus_cuy.domain.repository.TaskRepository
@@ -29,6 +31,8 @@ import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
 
 data class StatistikUiState(
+    val userName: String = "Sobat Fokus",
+    val currentUser: User? = null,
     val totalFocusHours: Double = 0.0,
     val completedStepsCount: Int = 0,
     val streakDays: Int = 0,
@@ -41,7 +45,7 @@ class StatistikViewModel(
     private val taskRepository: TaskRepository,
     private val focusSessionRepository: FocusSessionRepository,
     private val distractionRepository: DistractionRepository,
-    userRepository: UserRepository,
+    private val userRepository: UserRepository,
     private val clock: Clock = Clock.systemDefaultZone()
 ) : ViewModel() {
 
@@ -49,7 +53,8 @@ class StatistikViewModel(
     private val mondayOfWeek: LocalDate get() = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
     private val sundayOfWeek: LocalDate get() = mondayOfWeek.plusDays(6)
 
-    private val userIdFlow = userRepository.observeCurrentUser()
+    private val userFlow = userRepository.observeCurrentUser()
+    private val userIdFlow = userFlow
         .map { it?.id ?: "user_guest_local" }
         .distinctUntilChanged()
 
@@ -76,12 +81,12 @@ class StatistikViewModel(
     }
 
     val uiState: StateFlow<StatistikUiState> = combine(
-        totalMinutesFlow,
+        userFlow,
         weeklySessionsFlow,
         streakFlow,
         tasksFlow,
         notesFlow
-    ) { totalMinutes, weeklySessions, streak, tasks, notes ->
+    ) { user, weeklySessions, streak, tasks, notes ->
         val minutesPerDay = IntArray(7)
         val zone = clock.zone
         for (session in weeklySessions) {
@@ -102,9 +107,12 @@ class StatistikViewModel(
             }
         }
 
-        val hoursRounded = ((totalMinutes / 60.0) * 10.0).toInt() / 10.0
+        val weeklyTotalMinutes = minutesPerDay.sum()
+        val hoursRounded = ((weeklyTotalMinutes / 60.0) * 10.0).toInt() / 10.0
 
         StatistikUiState(
+            userName = user?.name ?: "Sobat Fokus",
+            currentUser = user,
             totalFocusHours = hoursRounded,
             completedStepsCount = completedSteps,
             streakDays = streak,
@@ -132,6 +140,48 @@ class StatistikViewModel(
     fun resolveNote(noteId: String) {
         viewModelScope.launch {
             distractionRepository.resolveNote(noteId)
+        }
+    }
+
+    fun loginStudent(
+        name: String,
+        email: String,
+        campus: String,
+        provider: AuthProvider,
+        avatarUrl: String? = null
+    ) {
+        val cleanName = name.trim()
+        if (cleanName.isEmpty()) return
+        viewModelScope.launch {
+            val current = userRepository.ensureLocalGuestUser()
+            val now = clock.millis()
+            userRepository.upsertUser(
+                current.copy(
+                    name = cleanName.take(100),
+                    email = email.trim().ifBlank { null },
+                    campus = campus.trim().ifBlank { null },
+                    avatarUrl = avatarUrl ?: current.avatarUrl,
+                    authProvider = provider,
+                    lastLoginAt = now,
+                    updatedAt = now
+                )
+            )
+        }
+    }
+
+    fun logoutToGuest() {
+        viewModelScope.launch {
+            val current = userRepository.ensureLocalGuestUser()
+            val now = clock.millis()
+            userRepository.upsertUser(
+                current.copy(
+                    name = "Sobat Fokus",
+                    email = null,
+                    campus = null,
+                    authProvider = AuthProvider.GUEST,
+                    updatedAt = now
+                )
+            )
         }
     }
 

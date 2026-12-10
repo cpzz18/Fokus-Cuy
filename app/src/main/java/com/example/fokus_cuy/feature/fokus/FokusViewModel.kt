@@ -198,7 +198,13 @@ class FokusViewModel(
         }
     }
 
-    fun loginStudent(name: String, email: String, campus: String, provider: AuthProvider) {
+    fun loginStudent(
+        name: String,
+        email: String,
+        campus: String,
+        provider: AuthProvider,
+        avatarUrl: String? = null
+    ) {
         val cleanName = name.trim()
         if (cleanName.isEmpty()) return
         viewModelScope.launch {
@@ -209,6 +215,7 @@ class FokusViewModel(
                     name = cleanName.take(100),
                     email = email.trim().ifBlank { null },
                     campus = campus.trim().ifBlank { null },
+                    avatarUrl = avatarUrl ?: current.avatarUrl,
                     authProvider = provider,
                     lastLoginAt = now,
                     updatedAt = now

@@ -3,6 +3,7 @@ package com.example.fokus_cuy.feature.home
 import androidx.compose.runtime.Immutable
 import com.example.fokus_cuy.domain.model.Quadrant
 import com.example.fokus_cuy.domain.model.TaskSource
+import com.example.fokus_cuy.domain.model.User
 import java.time.LocalTime
 import kotlin.math.roundToInt
 
@@ -17,6 +18,7 @@ data class WeekDay(
 @Immutable
 data class HomeUiState(
     val userName: String = "Sobat Fokus",
+    val currentUser: User? = null,
     val streakDays: Int = 0,
     val weekDays: List<WeekDay> = emptyList(),
     val selectedDayIndex: Int = 0,

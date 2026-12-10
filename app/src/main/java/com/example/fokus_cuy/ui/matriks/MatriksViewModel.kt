@@ -132,7 +132,7 @@ class MatriksViewModel(
                 else Subtask(
                     id = UUID.randomUUID().toString(),
                     taskId = taskId,
-                    title = trimmed,
+                    title = trimmed.take(255),
                     pomodoroEstimate = pomodoros.coerceIn(1, 4),
                     orderIndex = index,
                     isCompleted = false,
@@ -158,7 +158,13 @@ class MatriksViewModel(
         }
     }
 
-    fun loginStudent(name: String, email: String, campus: String, provider: AuthProvider) {
+    fun loginStudent(
+        name: String,
+        email: String,
+        campus: String,
+        provider: AuthProvider,
+        avatarUrl: String? = null
+    ) {
         val cleanName = name.trim()
         if (cleanName.isEmpty()) return
         viewModelScope.launch {
@@ -169,6 +175,7 @@ class MatriksViewModel(
                     name = cleanName.take(100),
                     email = email.trim().ifBlank { null },
                     campus = campus.trim().ifBlank { null },
+                    avatarUrl = avatarUrl ?: current.avatarUrl,
                     authProvider = provider,
                     lastLoginAt = now,
                     updatedAt = now

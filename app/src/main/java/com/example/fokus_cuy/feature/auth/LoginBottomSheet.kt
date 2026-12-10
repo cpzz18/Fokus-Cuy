@@ -10,9 +10,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -23,13 +26,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import com.example.fokus_cuy.core.designsystem.component.PressableSurface
 import com.example.fokus_cuy.core.designsystem.theme.Custard
 import com.example.fokus_cuy.core.designsystem.theme.Espresso
@@ -55,10 +61,12 @@ import com.example.fokus_cuy.domain.model.User
 fun LoginBottomSheet(
     currentUser: User?,
     onDismissRequest: () -> Unit,
-    onLoginSuccess: (name: String, email: String, campus: String, provider: AuthProvider) -> Unit,
+    onLoginSuccess: (name: String, email: String, campus: String, provider: AuthProvider, avatarUrl: String?) -> Unit,
     onLogout: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     val isGuest = currentUser == null || currentUser.authProvider == AuthProvider.GUEST
 
     var nameInput by remember(currentUser) {
@@ -71,6 +79,8 @@ fun LoginBottomSheet(
         mutableStateOf(currentUser?.campus.orEmpty())
     }
     var showValidationError by remember { mutableStateOf(false) }
+    var isGoogleLoading by remember { mutableStateOf(false) }
+    var googleErrorMessage by remember { mutableStateOf<String?>(null) }
 
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
@@ -112,17 +122,101 @@ fun LoginBottomSheet(
             }
 
             Spacer(modifier = Modifier.height(6.dp))
-            Text(
+                Text(
                 text = if (isGuest) {
-                    "Simpan profil mahasiswa untuk personalisasi sapaan, target harian, dan riwayat fokus di perangkat."
+                    "Simpan profil mahasiswa secara lokal di perangkat."
                 } else {
-                    "Masuk sebagai ${currentUser?.name}. Semua progres tugas dan sesi fokus tersinkron lokal di SQLite."
+                    "Masuk sebagai ${currentUser?.name}."
                 },
                 fontSize = 12.5.sp,
                 color = Umber
             )
 
             Spacer(modifier = Modifier.height(16.dp))
+
+            if (isGuest) {
+                PressableSurface(
+                    onClick = {
+                        if (!isGoogleLoading) {
+                            isGoogleLoading = true
+                            googleErrorMessage = null
+                            coroutineScope.launch {
+                                val result = GoogleAuthHelper.signIn(context)
+                                isGoogleLoading = false
+                                result.onSuccess { profile ->
+                                    onLoginSuccess(
+                                        profile.name,
+                                        profile.email,
+                                        campusInput.ifBlank { "Akun Google" },
+                                        AuthProvider.GOOGLE_CAMPUS,
+                                        profile.avatarUrl
+                                    )
+                                    onDismissRequest()
+                                }.onFailure { err ->
+                                    googleErrorMessage = err.message
+                                }
+                            }
+                        }
+                    },
+                    color = WarmWhite,
+                    shape = RoundedCornerShape(50),
+                    border = BorderStroke(1.dp, WarmBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(vertical = 12.dp)
+                    ) {
+                        if (isGoogleLoading) {
+                            CircularProgressIndicator(
+                                color = Marigold,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Menghubungkan ke Google...",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Espresso
+                            )
+                        } else {
+                            Text(
+                                text = "Masuk dengan Akun Google",
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Espresso
+                            )
+                        }
+                    }
+                }
+
+                if (googleErrorMessage != null) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = googleErrorMessage.orEmpty(),
+                        fontSize = 11.5.sp,
+                        color = Q1Accent,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    HorizontalDivider(color = WarmBorder, modifier = Modifier.weight(1f))
+                    Text(
+                        text = "  atau isi profil lokal  ",
+                        fontSize = 11.sp,
+                        color = Umber
+                    )
+                    HorizontalDivider(color = WarmBorder, modifier = Modifier.weight(1f))
+                }
+                Spacer(modifier = Modifier.height(14.dp))
+            }
 
             OutlinedTextField(
                 value = nameInput,
@@ -135,6 +229,13 @@ fun LoginBottomSheet(
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
                 colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Espresso,
+                    unfocusedTextColor = Espresso,
+                    focusedLabelColor = Espresso,
+                    unfocusedLabelColor = Umber,
+                    focusedPlaceholderColor = Umber.copy(alpha = 0.6f),
+                    unfocusedPlaceholderColor = Umber.copy(alpha = 0.6f),
+                    cursorColor = Marigold,
                     focusedBorderColor = Marigold,
                     unfocusedBorderColor = WarmBorder,
                     focusedContainerColor = WarmWhite,
@@ -153,6 +254,13 @@ fun LoginBottomSheet(
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
                 colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Espresso,
+                    unfocusedTextColor = Espresso,
+                    focusedLabelColor = Espresso,
+                    unfocusedLabelColor = Umber,
+                    focusedPlaceholderColor = Umber.copy(alpha = 0.6f),
+                    unfocusedPlaceholderColor = Umber.copy(alpha = 0.6f),
+                    cursorColor = Marigold,
                     focusedBorderColor = Marigold,
                     unfocusedBorderColor = WarmBorder,
                     focusedContainerColor = WarmWhite,
@@ -171,6 +279,13 @@ fun LoginBottomSheet(
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
                 colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Espresso,
+                    unfocusedTextColor = Espresso,
+                    focusedLabelColor = Espresso,
+                    unfocusedLabelColor = Umber,
+                    focusedPlaceholderColor = Umber.copy(alpha = 0.6f),
+                    unfocusedPlaceholderColor = Umber.copy(alpha = 0.6f),
+                    cursorColor = Marigold,
                     focusedBorderColor = Marigold,
                     unfocusedBorderColor = WarmBorder,
                     focusedContainerColor = WarmWhite,
@@ -200,7 +315,8 @@ fun LoginBottomSheet(
                             nameInput,
                             emailInput,
                             campusInput,
-                            AuthProvider.EMAIL
+                            AuthProvider.EMAIL,
+                            null
                         )
                         onDismissRequest()
                     }
@@ -232,7 +348,8 @@ fun LoginBottomSheet(
                             nameInput.ifBlank { "Mahasiswa Fokus" },
                             emailInput.ifBlank { "mahasiswa@kampus.ac.id" },
                             campusInput.ifBlank { "FokusCuy University" },
-                            AuthProvider.GOOGLE_CAMPUS
+                            AuthProvider.GOOGLE_CAMPUS,
+                            null
                         )
                         onDismissRequest()
                     },
@@ -246,7 +363,7 @@ fun LoginBottomSheet(
                         modifier = Modifier.padding(vertical = 12.dp)
                     ) {
                         Text(
-                            text = "Masuk Cepat dengan Akun Kampus",
+                            text = "Masuk Cepat (Mode Demo Offline)",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = Espresso

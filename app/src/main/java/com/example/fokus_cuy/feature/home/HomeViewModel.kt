@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.fokus_cuy.FokusCuyApplication
 import com.example.fokus_cuy.domain.StreakCalculator
+import com.example.fokus_cuy.domain.model.AuthProvider
 import com.example.fokus_cuy.domain.model.Quadrant
 import com.example.fokus_cuy.domain.model.Subtask
 import com.example.fokus_cuy.domain.model.Task
@@ -147,6 +148,7 @@ class HomeViewModel(
 
         HomeUiState(
             userName = userName,
+            currentUser = user,
             streakDays = streak,
             weekDays = weekDaysList,
             selectedDayIndex = dayIdx,
@@ -232,7 +234,7 @@ class HomeViewModel(
                     Subtask(
                         id = UUID.randomUUID().toString(),
                         taskId = taskId,
-                        title = stepText,
+                        title = stepText.take(255),
                         pomodoroEstimate = pomodoros.coerceIn(1, 4),
                         orderIndex = 0,
                         isCompleted = false,
@@ -256,6 +258,48 @@ class HomeViewModel(
                     createdAt = now,
                     updatedAt = now,
                     subtasks = subtasks
+                )
+            )
+        }
+    }
+
+    fun loginStudent(
+        name: String,
+        email: String,
+        campus: String,
+        provider: AuthProvider,
+        avatarUrl: String? = null
+    ) {
+        val cleanName = name.trim()
+        if (cleanName.isEmpty()) return
+        viewModelScope.launch {
+            val current = userRepository.ensureLocalGuestUser()
+            val now = clock.millis()
+            userRepository.upsertUser(
+                current.copy(
+                    name = cleanName.take(100),
+                    email = email.trim().ifBlank { null },
+                    campus = campus.trim().ifBlank { null },
+                    avatarUrl = avatarUrl ?: current.avatarUrl,
+                    authProvider = provider,
+                    lastLoginAt = now,
+                    updatedAt = now
+                )
+            )
+        }
+    }
+
+    fun logoutToGuest() {
+        viewModelScope.launch {
+            val current = userRepository.ensureLocalGuestUser()
+            val now = clock.millis()
+            userRepository.upsertUser(
+                current.copy(
+                    name = "Sobat Fokus",
+                    email = null,
+                    campus = null,
+                    authProvider = AuthProvider.GUEST,
+                    updatedAt = now
                 )
             )
         }
