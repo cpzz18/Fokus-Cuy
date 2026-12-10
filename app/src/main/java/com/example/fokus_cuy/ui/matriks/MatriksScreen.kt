@@ -1,8 +1,15 @@
 package com.example.fokus_cuy.ui.matriks
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import com.example.fokus_cuy.data.remote.GeminiTaskBreakdownService
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -48,7 +55,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.fokus_cuy.core.designsystem.component.FokusTopBar
 import com.example.fokus_cuy.core.designsystem.component.PressableSurface
+import com.example.fokus_cuy.core.designsystem.theme.Dimens
+import com.example.fokus_cuy.domain.model.User
 import com.example.fokus_cuy.core.designsystem.icon.CheckIcon
 import com.example.fokus_cuy.core.designsystem.icon.ClockIcon
 import com.example.fokus_cuy.core.designsystem.icon.CompassIcon
@@ -189,13 +199,36 @@ fun MatriksScreen(
             .fillMaxSize()
             .background(CreamBg)
             .verticalScroll(rememberScrollState())
-            .padding(bottom = 90.dp)
+            .padding(bottom = 24.dp)
     ) {
-        // 1. Header Sambutan Atas (Logo, Avatar D, Streak 5 Hari, Greetings)
-        TopHeaderSection(
+        // 1. Header Konsisten (FokusTopBar + Judul Halaman)
+        FokusTopBar(
+            userName = uiState.currentUser?.name ?: "Sobat Fokus",
+            streakDays = uiState.streakDays,
             onAvatarClick = { showProfileBottomSheet = true },
             onCompassClick = { showCompassBottomSheet = true }
         )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Dimens.ScreenHorizontalPadding)
+                .padding(top = 4.dp, bottom = 8.dp)
+        ) {
+            Text(
+                text = "Matriks Prioritas",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                color = DarkText,
+                letterSpacing = (-0.3).sp
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = "Kelompokkan tugas berdasarkan tingkat urgensi dan dampaknya.",
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Medium,
+                color = GrayText
+            )
+        }
 
         // 2. Sub-header "Peta Prioritasmu" & Tombol Impor PDF
         MatriksSectionHeader(
@@ -297,7 +330,17 @@ fun MatriksScreen(
     // Modal BottomSheet Dialog "Profil Pengguna"
     if (showProfileBottomSheet) {
         ProfileBottomSheet(
-            onDismissRequest = { showProfileBottomSheet = false }
+            currentUser = uiState.currentUser,
+            streakDays = uiState.streakDays,
+            onDismissRequest = { showProfileBottomSheet = false },
+            onSwitchAccount = {
+                showProfileBottomSheet = false
+                showLoginBottomSheet = true
+            },
+            onLogout = {
+                viewModel.logoutToGuest()
+                showProfileBottomSheet = false
+            }
         )
     }
 
@@ -1346,8 +1389,15 @@ private fun GuideFlowCard(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileBottomSheet(
-    onDismissRequest: () -> Unit
+    onDismissRequest: () -> Unit,
+    currentUser: User? = null,
+    streakDays: Int = 0,
+    onSwitchAccount: () -> Unit = {},
+    onLogout: () -> Unit = {}
 ) {
+    val displayName = currentUser?.name ?: "Sobat Fokus"
+    val displayEmail = currentUser?.email ?: "Mode Tamu (Offline)"
+    val displayCampus = currentUser?.campus ?: "Ketuk tombol Login di Kompas untuk masuk"
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(
@@ -1443,7 +1493,7 @@ fun ProfileBottomSheet(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
-                                text = "Dimas Pratama",
+                                text = displayName,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = DarkText
@@ -1472,7 +1522,7 @@ fun ProfileBottomSheet(
                         Spacer(modifier = Modifier.height(4.dp))
 
                         Text(
-                            text = "✉ dimas@kampus.ac.id",
+                            text = "✉ $displayEmail",
                             fontSize = 12.sp,
                             color = GrayText
                         )
@@ -1480,7 +1530,7 @@ fun ProfileBottomSheet(
                         Spacer(modifier = Modifier.height(2.dp))
 
                         Text(
-                            text = "🎓 Teknik Informatika - Univ. Brawijaya",
+                            text = "🎓 $displayCampus",
                             fontSize = 12.sp,
                             color = GrayText
                         )
@@ -1522,7 +1572,7 @@ fun ProfileBottomSheet(
 
                         Column {
                             Text(
-                                text = "5 Hari",
+                                text = "$streakDays Hari",
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = DarkText
@@ -1586,7 +1636,7 @@ fun ProfileBottomSheet(
 
             // 3. Tombol Ganti Akun Mahasiswa Lain
             PressableSurface(
-                onClick = { },
+                onClick = onSwitchAccount,
                 color = CardWhite,
                 shape = RoundedCornerShape(50),
                 border = BorderStroke(1.dp, LightBorder),
@@ -1612,7 +1662,7 @@ fun ProfileBottomSheet(
 
             // 4. Tombol Keluar dari Sesi
             PressableSurface(
-                onClick = { },
+                onClick = onLogout,
                 color = CardWhite,
                 shape = RoundedCornerShape(50),
                 border = BorderStroke(1.dp, Color(0xFFFECDD3)),
@@ -1646,6 +1696,9 @@ fun ImportPdfBottomSheet(
     initialQuadrant: EisenhowerQuadrant = EisenhowerQuadrant.Q1,
     isDirectPdfImport: Boolean = false
 ) {
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+
     var taskTitle by remember { mutableStateOf("Laporan Praktikum Basis Data Bab 3") }
     var selectedQuadrant by remember { mutableStateOf(initialQuadrant) }
 
@@ -1654,6 +1707,21 @@ fun ImportPdfBottomSheet(
 
     // Mode AI (PDF) state
     var selectedPdfIndex by remember { mutableIntStateOf(0) }
+    var pickedPdfUri by remember { mutableStateOf<Uri?>(null) }
+    var pickedPdfName by remember { mutableStateOf<String?>(null) }
+    var isAiLoading by remember { mutableStateOf(false) }
+    var aiErrorMessage by remember { mutableStateOf<String?>(null) }
+
+    val pdfLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            pickedPdfUri = uri
+            pickedPdfName = uri.lastPathSegment?.substringAfterLast('/') ?: "dokumen_terpilih.pdf"
+            aiErrorMessage = null
+        }
+    }
+
     val samplePdfs = listOf(
         Pair("Modul_Praktikum_Basis_Data_Bab3.pdf", "Normalisasi Database & Query SQL • 1.8 MB"),
         Pair("Silabus_Tugas_Kalkulus_Lanjut.pdf", "Integral Lipat Dua & Volume Ruang • 940 KB"),
@@ -1906,14 +1974,29 @@ fun ImportPdfBottomSheet(
                         modifier = Modifier.padding(14.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        // Top Upload Circle Button
-                        Surface(
+                        // Top Upload Circle Button (Pilih PDF dari HP)
+                        PressableSurface(
+                            onClick = { pdfLauncher.launch(arrayOf("application/pdf")) },
                             color = Color(0xFFFFF6CC),
-                            shape = CircleShape,
-                            modifier = Modifier.size(36.dp)
+                            shape = RoundedCornerShape(50),
+                            border = BorderStroke(1.dp, YellowBorder),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(text = "⬆️", fontSize = 16.sp)
+                            Row(
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(vertical = 10.dp, horizontal = 14.dp)
+                            ) {
+                                Text(text = "📎", fontSize = 14.sp)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = pickedPdfName?.let { "File: $it" } ?: "Pilih File PDF dari Perangkat",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = DarkText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
 
@@ -1927,7 +2010,7 @@ fun ImportPdfBottomSheet(
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "Unggah ke sini, biar AI Llama 3 yang pecah jadi langkah-langkah kecil!",
+                            text = "Unggah ke sini, biar AI Gemini yang pecah jadi langkah-langkah kecil!",
                             fontSize = 11.sp,
                             color = GrayText,
                             modifier = Modifier.padding(horizontal = 8.dp)
@@ -1996,15 +2079,32 @@ fun ImportPdfBottomSheet(
 
                         Spacer(modifier = Modifier.height(12.dp))
 
-                        // Button Urai Tugas dengan AI
+                        // Button Urai Tugas dengan AI (Google Gemini)
                         PressableSurface(
                             onClick = {
-                                subtasks = listOf(
-                                    Pair("Baca modul bab pendahuluan konsep", 1),
-                                    Pair("Bikin tabel contoh normalisasi", 2),
-                                    Pair("Tulis query SQL CREATE TABLE", 2),
-                                    Pair("Tanggapan layar hasil running", 1)
-                                )
+                                if (!isAiLoading) {
+                                    isAiLoading = true
+                                    aiErrorMessage = null
+                                    coroutineScope.launch {
+                                        val sample = samplePdfs.getOrNull(selectedPdfIndex)
+                                        val result = GeminiTaskBreakdownService.breakdownTask(
+                                            context = context,
+                                            taskTitle = taskTitle,
+                                            pdfUri = pickedPdfUri,
+                                            fallbackFileName = sample?.first,
+                                            fallbackDesc = sample?.second
+                                        )
+                                        isAiLoading = false
+                                        result.onSuccess { breakdown ->
+                                            if (isDirectPdfImport && !breakdown.suggestedTitle.isNullOrBlank()) {
+                                                taskTitle = breakdown.suggestedTitle
+                                            }
+                                            subtasks = breakdown.subtasks
+                                        }.onFailure { err ->
+                                            aiErrorMessage = err.message
+                                        }
+                                    }
+                                }
                             },
                             color = YellowPrimary,
                             shape = RoundedCornerShape(50),
@@ -2017,15 +2117,41 @@ fun ImportPdfBottomSheet(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.padding(vertical = 12.dp)
                             ) {
-                                SparkleIcon(size = 15.dp, color = DarkText)
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "Urai Tugas dengan AI ✨",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = DarkText
-                                )
+                                if (isAiLoading) {
+                                    CircularProgressIndicator(
+                                        color = DarkText,
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Memecah tugas dengan Gemini AI...",
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = DarkText
+                                    )
+                                } else {
+                                    SparkleIcon(size = 15.dp, color = DarkText)
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Urai Tugas dengan AI ✨",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = DarkText
+                                    )
+                                }
                             }
+                        }
+
+                        if (aiErrorMessage != null) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = aiErrorMessage.orEmpty(),
+                                fontSize = 11.5.sp,
+                                color = Color(0xFFD9381E),
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
                     }
                 }
@@ -2049,6 +2175,9 @@ fun ImportPdfBottomSheet(
                             .height(110.dp),
                         shape = RoundedCornerShape(16.dp),
                         colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = DarkText,
+                            unfocusedTextColor = DarkText,
+                            cursorColor = OrangeAccent,
                             focusedContainerColor = CardWhite,
                             unfocusedContainerColor = CardWhite,
                             focusedBorderColor = YellowBorder,
