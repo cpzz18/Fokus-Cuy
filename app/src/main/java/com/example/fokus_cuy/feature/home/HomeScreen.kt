@@ -48,6 +48,7 @@ import com.example.fokus_cuy.core.designsystem.theme.Vanilla
 import com.example.fokus_cuy.core.designsystem.theme.WarmBorder
 import com.example.fokus_cuy.FokusContent
 import com.example.fokus_cuy.StatistikContent
+import com.example.fokus_cuy.feature.auth.LoginBottomSheet
 import com.example.fokus_cuy.feature.home.component.AddTaskBottomSheet
 import com.example.fokus_cuy.feature.home.component.BottomNavBar
 import com.example.fokus_cuy.feature.home.component.DopamineQuoteCard
@@ -67,6 +68,7 @@ fun HomeScreen(
     val uiState by viewModel.uiState.collectAsState()
     var currentDestination by remember { mutableStateOf(AppDestination.TODAY) }
     var showAddTaskSheet by remember { mutableStateOf(false) }
+    var showLoginSheet by remember { mutableStateOf(false) }
 
     Scaffold(
         modifier = modifier,
@@ -99,6 +101,8 @@ fun HomeScreen(
                     onNextQuote = viewModel::nextQuote,
                     onToggleMainTask = viewModel::toggleMainTask,
                     onAddTaskClick = { showAddTaskSheet = true },
+                    onStartFocus = { currentDestination = AppDestination.FOCUS },
+                    onOpenLogin = { showLoginSheet = true },
                     modifier = Modifier.padding(innerPadding)
                 )
                 AppDestination.MATRIX -> MatriksScreen(
@@ -121,6 +125,15 @@ fun HomeScreen(
             onSaveTask = viewModel::createTask
         )
     }
+
+    if (showLoginSheet) {
+        LoginBottomSheet(
+            currentUser = uiState.currentUser,
+            onDismissRequest = { showLoginSheet = false },
+            onLoginSuccess = viewModel::loginStudent,
+            onLogout = viewModel::logoutToGuest
+        )
+    }
 }
 
 @Composable
@@ -130,6 +143,8 @@ fun TodayContent(
     onNextQuote: () -> Unit,
     onToggleMainTask: () -> Unit,
     onAddTaskClick: () -> Unit = {},
+    onStartFocus: () -> Unit = {},
+    onOpenLogin: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -140,7 +155,10 @@ fun TodayContent(
         // 1. Header & Sapaan Dinamis
         HomeHeader(
             greetingTitle = uiState.greetingTitle,
-            streakDays = uiState.streakDays
+            streakDays = uiState.streakDays,
+            userName = uiState.userName,
+            onAvatarClick = onOpenLogin,
+            onCompassClick = onOpenLogin
         )
 
         HorizontalDivider(
@@ -231,7 +249,10 @@ fun TodayContent(
                 isChecked = uiState.isMainTaskChecked,
                 title = uiState.mainTaskTitle,
                 nextStep = uiState.mainTaskNextStep,
-                onToggleCheck = onToggleMainTask,
+                onToggleCheck = {
+                    if (uiState.hasMainTask) onToggleMainTask() else onAddTaskClick()
+                },
+                onPlayClick = onStartFocus,
                 hasTask = uiState.hasMainTask,
                 completedSteps = uiState.mainTaskCompletedSteps,
                 totalSteps = uiState.mainTaskTotalSteps,
@@ -240,7 +261,7 @@ fun TodayContent(
                 source = uiState.mainTaskSource
             )
 
-            Spacer(modifier = Modifier.height(Dimens.ContentBottomPadding))
+            Spacer(modifier = Modifier.height(84.dp))
         }
     }
 }

@@ -66,6 +66,10 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.fokus_cuy.core.designsystem.component.FokusTopBar
+import com.example.fokus_cuy.core.designsystem.theme.Dimens
+import com.example.fokus_cuy.core.designsystem.theme.Espresso
+import com.example.fokus_cuy.core.designsystem.theme.Vanilla
 import com.example.fokus_cuy.feature.auth.LoginBottomSheet
 import com.example.fokus_cuy.feature.fokus.FokusViewModel
 import kotlinx.coroutines.delay
@@ -178,14 +182,14 @@ private fun FkIcon(
 // Palet warna terpusat agar seluruh komponen memiliki identitas visual konsisten.
 // (Deklarasi warna terpusat dipakai agar latar, tombol, teks, dan aksen memiliki tampilan yang konsisten).
 // ( identitas logo, latar cream, aksen kuning, dan teks gelap.)
-private val FkCream = Color(0xFFFFFBEB)
+private val FkCream = Vanilla
 private val FkYellow = Color(0xFFFFCF24)
 private val FkYellowSoft = Color(0xFFFFF1BF)
 private val FkYellowCard = Color(0xFFFFF3C9)
 private val FkYellowBorder = Color(0xFFFFE08A)
 private val FkOrange = Color(0xFFF59E0B)
 private val FkOrangeStrong = Color(0xFFFFB300)
-private val FkInk = Color(0xFF1C1917)
+private val FkInk = Espresso
 private val FkMuted = Color(0xFF78716C)
 private val FkHairline = Color(0xFFF1E6C3)
 private val FkGreen = Color(0xFF3F7D20)
@@ -309,7 +313,9 @@ private fun FkEmoji(e: String, sizeSp: Int = 16) {
 @Composable
 fun FokusScreen(
     modifier: Modifier = Modifier,
-    userName: String = "Dimas",
+    userName: String = "Sobat Fokus",
+    userEmail: String? = null,
+    userCampus: String? = null,
     streakDays: Int = 5,
     groups: List<FokusTaskGroup> = sampleTaskGroups,
     initialSelectedId: Int = 3,
@@ -344,15 +350,22 @@ fun FokusScreen(
     var showComplete by remember { mutableStateOf(false) }
     var markDone by remember { mutableStateOf(true) }
     var showToast by remember { mutableStateOf(false) }
+    var toastTitle by remember { mutableStateOf("Tersimpan") }
+    var toastBody by remember { mutableStateOf("Catatan masuk ke Brankas Statistik.") }
     var showParkThoughtDialog by remember { mutableStateOf(false) }
     var parkThoughtText by remember { mutableStateOf("") }
     val parkedThoughts = remember { mutableStateListOf<String>() }
 
     // Menggabungkan semua sub-tugas dari setiap kelompok menjadi satu daftar.
     // selectedStep mengambil sub-tugas yang ID-nya sama dengan selectedId.
-    // ( angka timer terlihat di tengah lingkaran.)
     val allSteps = remember(groups) { groups.flatMap { it.steps } }
     val selectedStep = allSteps.firstOrNull { it.id == selectedId }
+
+    LaunchedEffect(allSteps) {
+        if (selectedStep == null && allSteps.isNotEmpty()) {
+            selectedId = allSteps.first().id
+        }
+    }
 
     // LOGIKA HITUNG MUNDUR
     // LaunchedEffect berjalan ulang saat running atau mode berubah.
@@ -365,10 +378,11 @@ fun FokusScreen(
         }
         if (running && remaining == 0) {
             running = false
-            if (mode == FokusMode.FOKUS) {
+            if (mode == FokusMode.FOKUS || mode == FokusMode.KILAT) {
                 markDone = true
                 showComplete = true
             } else {
+                onSessionCompleted(mode, mode.minutes * 60, selectedId, false)
                 remaining = mode.minutes * 60
             }
         }
@@ -408,23 +422,27 @@ fun FokusScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(top = 4.dp, bottom = 12.dp)
+                .padding(bottom = 24.dp)
         ) {
-            // Header berisi logo, streak, avatar, panduan, dan kontrol suara.
-            FkFokusHeader(
+            FokusTopBar(
+                userName = userName,
                 streakDays = streakDays,
-                soundOn = soundOn,
                 onAvatarClick = { showProfile = true },
-                onGuideClick = { showGuide = true },
-                onSoundClick = { soundOn = !soundOn }
+                onCompassClick = { showGuide = true },
+                onSpeakerClick = { soundOn = !soundOn },
+                soundEnabled = soundOn
             )
 
-            Spacer(Modifier.height(14.dp))
-            Text(
-                "Halo, $userName! Yuk, cicil dikit lagi sebelum santai.",
-                fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = FkInk, lineHeight = 18.sp
-            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Dimens.ScreenHorizontalPadding)
+            ) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Sesi Fokus",
+                    fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = FkInk, lineHeight = 22.sp
+                )
             Text(
                 "Yuk, cicil langkah kecilmu hari ini agar target tercapai tanpa beban.",
                 fontSize = 10.sp, color = FkMuted, lineHeight = 13.sp,
@@ -496,6 +514,8 @@ fun FokusScreen(
                 onSkip = {
                     remaining = minOf(remaining, 3)
                     running = true
+                    toastTitle = "Mode Uji Coba Cepat"
+                    toastBody = "Timer dipercepat ke detik akhir untuk testing!"
                     showToast = true
                 }
             )
@@ -511,10 +531,13 @@ fun FokusScreen(
                     .fillMaxWidth()
                     .padding(top = 10.dp)
             )
+            }
         }
 
         if (showToast) {
             FkTestModeToast(
+                title = toastTitle,
+                body = toastBody,
                 onClose = { showToast = false },
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -537,6 +560,9 @@ fun FokusScreen(
                     parkedThoughts.add(note)
                     onSaveParkedThought(note)
                     parkThoughtText = ""
+                    toastTitle = "Tersimpan ke Brankas Statistik"
+                    toastBody = "Catatanmu aman. Lanjutkan sesi fokusmu!"
+                    showToast = true
                 }
                 showParkThoughtDialog = false
             }
@@ -544,6 +570,9 @@ fun FokusScreen(
     }
     if (showProfile) {
         FkProfileDialog(
+            userName = userName,
+            userEmail = userEmail,
+            userCampus = userCampus,
             streakDays = streakDays,
             onDismiss = { showProfile = false },
             onSwitchAccount = {
@@ -987,7 +1016,12 @@ private fun FkParkThoughtButton(onClick: () -> Unit) {
 // =====================================================================
 // Toast/notifikasi singkat yang menjelaskan bahwa timer sedang diuji/dipercepat.
 @Composable
-private fun FkTestModeToast(onClose: () -> Unit, modifier: Modifier = Modifier) {
+private fun FkTestModeToast(
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+    title: String = "Mode Uji Coba Cepat",
+    body: String = "Timer dipercepat ke detik akhir untuk testing!"
+) {
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -996,9 +1030,9 @@ private fun FkTestModeToast(onClose: () -> Unit, modifier: Modifier = Modifier) 
         verticalAlignment = Alignment.Top
     ) {
         Column(Modifier.weight(1f)) {
-            Text("Mode Uji Coba Cepat", color = FkYellow, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+            Text(title, color = FkYellow, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
             Text(
-                "Timer dipercepat ke detik akhir untuk testing!",
+                body,
                 color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold
             )
         }
@@ -1179,7 +1213,10 @@ private fun FkProfileDialog(
     streakDays: Int,
     onDismiss: () -> Unit,
     onSwitchAccount: () -> Unit,
-    onLogout: () -> Unit
+    onLogout: () -> Unit,
+    userName: String = "Sobat Fokus",
+    userEmail: String? = null,
+    userCampus: String? = null
 ) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
@@ -1217,12 +1254,15 @@ private fun FkProfileDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(Modifier.size(58.dp).background(FkYellow, CircleShape), contentAlignment = Alignment.Center) {
-                            Text("DP", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = FkInk)
+                            Text(
+                                userName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "S",
+                                fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = FkInk
+                            )
                         }
                         Spacer(Modifier.width(14.dp))
                         Column {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("Dimas Pratama", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = FkInk)
+                                Text(userName, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = FkInk)
                                 Spacer(Modifier.width(6.dp))
                                 Row(
                                     Modifier
@@ -1239,13 +1279,13 @@ private fun FkProfileDialog(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 FkIcon(FkIcons.Filled.Email, null, tint = FkOrange, modifier = Modifier.size(12.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("dimas@kampus.ac.id", fontSize = 10.sp, color = FkMuted)
+                                Text(userEmail ?: "Mode Tamu (Offline)", fontSize = 10.sp, color = FkMuted)
                             }
                             Spacer(Modifier.height(2.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 FkEmoji("\uD83C\uDF93", 11)
                                 Spacer(Modifier.width(4.dp))
-                                Text("Teknik Informatika - Univ. Brawijaya", fontSize = 10.sp, color = FkMuted)
+                                Text(userCampus ?: "Lengkapi profil di Login", fontSize = 10.sp, color = FkMuted)
                             }
                         }
                     }
@@ -1664,6 +1704,8 @@ fun FokusContent(
     FokusScreen(
         modifier = modifier,
         userName = uiState.userName,
+        userEmail = uiState.currentUser?.email,
+        userCampus = uiState.currentUser?.campus,
         streakDays = uiState.streakDays,
         groups = uiState.taskGroups.ifEmpty { sampleTaskGroups },
         initialSelectedId = uiState.initialSelectedStepId,

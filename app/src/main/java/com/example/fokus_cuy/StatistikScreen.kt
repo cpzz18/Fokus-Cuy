@@ -39,17 +39,22 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.LocalFireDepartment
-import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.VolumeUp
+import com.example.fokus_cuy.core.designsystem.theme.Espresso
+import com.example.fokus_cuy.core.designsystem.theme.Sunburst
+import com.example.fokus_cuy.core.designsystem.theme.Umber
+import com.example.fokus_cuy.core.designsystem.theme.Vanilla
+import com.example.fokus_cuy.core.designsystem.theme.WarmBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -79,19 +84,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.fokus_cuy.core.designsystem.component.FokusTopBar
+import com.example.fokus_cuy.core.designsystem.theme.Dimens
 import com.example.fokus_cuy.domain.model.DistractionNote
+import com.example.fokus_cuy.feature.auth.LoginBottomSheet
 import com.example.fokus_cuy.feature.statistik.StatistikViewModel
 import kotlinx.coroutines.delay
 
 // ==========================================
 // 2. PALET WARNA TEMA (DESIGN TOKENS)
 // ==========================================
-private val Krem = Color(0xFFFFFBEF)
+private val Krem = Vanilla
 private val KremMuda = Color(0xFFFFFBEA)
-private val Garis = Color(0xFFF3EBC8)
-private val TextDark = Color(0xFF1A1A1A)
-private val TextGray = Color(0xFF6B6B6B)
-private val Kuning = Color(0xFFFFD42A)
+private val Garis = WarmBorder
+private val TextDark = Espresso
+private val TextGray = Umber
+private val Kuning = Sunburst
 private val KuningMuda = Color(0xFFFBE48A)
 private val KuningTeks = Color(0xFFF5A800)
 private val PillLatar = Color(0xFFFFF3C4)
@@ -107,11 +115,13 @@ private data class Catatan(val id: Int, val teks: String)
 @Composable
 fun StatistikScreen(
     modifier: Modifier = Modifier,
+    userName: String = "Sobat Fokus",
     jamFokus: Double = 12.8,
     langkahTuntas: Int = 5,
     hariKonsisten: Int = 5,
     menitMingguan: List<Int>? = null,
     catatanEksternal: List<DistractionNote>? = null,
+    onOpenLogin: () -> Unit = {},
     onConvertNoteToTask: (String, String) -> Unit = { _, _ -> },
     onDeleteNote: (String) -> Unit = {},
     onSimpanTugas: (String, String) -> Unit = { _, _ -> }
@@ -161,141 +171,36 @@ fun StatistikScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState()) // Membuat halaman bisa di-scroll
-                .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 32.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 24.dp)
         ) {
-            // ==========================================
-            // 4. HEADER ATAS (LOGO & TOMBOL AKSI)
-            // ==========================================
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            FokusTopBar(
+                userName = userName,
+                streakDays = hariKonsisten,
+                onAvatarClick = onOpenLogin,
+                onCompassClick = onOpenLogin
+            )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Dimens.ScreenHorizontalPadding)
             ) {
-                // Menampilkan Logo Aplikasi
-                Image(
-                    painter = painterResource(id = R.drawable.fokus_cuy_logo),
-                    contentDescription = "Logo Fokus Cuy",
-                    modifier = Modifier
-                        .width(108.dp)
-                        .height(38.dp)
-                        .clip(RoundedCornerShape(percent = 50)),
-                    contentScale = ContentScale.FillBounds
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Jejak Produktivitasmu",
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = TextDark
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Bukti nyata dari setiap langkah kecil dan sesi fokusmu.",
+                    fontSize = 13.5.sp,
+                    color = TextGray
                 )
 
-                // Tombol Kanan (Badge Streak, Kompas, Audio)
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Badge Streak dengan Ikon Api Bernapas
-                    Surface(
-                        shape = RoundedCornerShape(percent = 50),
-                        color = Color.White,
-                        border = BorderStroke(1.dp, Garis),
-                        shadowElevation = 1.dp
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier.graphicsLayer {
-                                    scaleX = flicker
-                                    scaleY = flicker
-                                    transformOrigin = TransformOrigin(0.5f, 1f)
-                                }
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.LocalFireDepartment,
-                                    contentDescription = null,
-                                    tint = WarnaApi,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            }
-                            Spacer(Modifier.width(5.dp))
-                            Text(
-                                text = "$hariKonsisten Hari",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = TextDark,
-                                letterSpacing = 0.1.sp
-                            )
-                        }
-                    }
-
-                    // Tombol Kompas
-                    Surface(
-                        shape = CircleShape,
-                        color = Color.White,
-                        border = BorderStroke(1.dp, Garis),
-                        shadowElevation = 1.dp
-                    ) {
-                        Box(
-                            modifier = Modifier.size(36.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Explore,
-                                contentDescription = "Kompas",
-                                tint = KuningTeks,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-
-                    // Tombol Audio
-                    Surface(
-                        shape = CircleShape,
-                        color = Color.White,
-                        border = BorderStroke(1.dp, Garis),
-                        shadowElevation = 1.dp
-                    ) {
-                        Box(
-                            modifier = Modifier.size(36.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.VolumeUp,
-                                contentDescription = "Audio",
-                                tint = TextGray,
-                                modifier = Modifier.size(17.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(16.dp))
-
-            // ==========================================
-            // 5. TEKS SAMBUTAN & JUDUL HALAMAN
-            // ==========================================
-            Text(
-                text = "Halo, Dimas! Yuk, cicil dikit lagi sebelum santai.",
-                fontSize = 17.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = TextDark,
-                letterSpacing = (-0.4).sp,
-                lineHeight = 23.sp
-            )
-
-            Spacer(Modifier.height(20.dp))
-
-            Text(
-                text = "Jejak Produktivitasmu",
-                fontSize = 26.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = TextDark
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "Bukti nyata dari setiap langkah kecil dan sesi fokusmu.",
-                fontSize = 14.sp,
-                color = TextGray
-            )
-
-            Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(20.dp))
 
             // ==========================================
             // 6. 3 KARTU RINGKASAN STATISTIK
@@ -393,26 +298,30 @@ fun StatistikScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.TrendingUp,
+                        imageVector = Icons.AutoMirrored.Filled.TrendingUp,
                         contentDescription = null,
                         tint = KuningTeks,
                         modifier = Modifier.size(24.dp)
                     )
                     Spacer(Modifier.width(14.dp))
                     Text(
-                        text = buildAnnotatedString {
-                            append("Hari paling produktifmu minggu ini adalah ")
-                            withStyle(SpanStyle(color = KuningTeks, fontWeight = FontWeight.ExtraBold)) {
-                                append(hariPenuh[idxMaks])
-                            }
-                            append(" dengan ")
-                            withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold)) {
-                                append("$maks menit")
-                            }
-                            append(" fokus. Pertahankan ritmenya, Cuy!")
+                        text = if (maks == 0) {
+                            "Belum ada sesi fokus minggu ini. Mulai sesi pertamamu di tab Fokus!"
+                        } else {
+                            buildAnnotatedString {
+                                append("Hari paling produktifmu minggu ini adalah ")
+                                withStyle(SpanStyle(color = KuningTeks, fontWeight = FontWeight.ExtraBold)) {
+                                    append(hariPenuh[idxMaks])
+                                }
+                                append(" dengan ")
+                                withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold)) {
+                                    append("$maks menit")
+                                }
+                                append(" fokus. Pertahankan ritmenya, Cuy!")
+                            }.toString()
                         },
-                        fontSize = 14.sp,
-                        lineHeight = 21.sp,
+                        fontSize = 13.5.sp,
+                        lineHeight = 20.sp,
                         fontWeight = FontWeight.Medium,
                         color = TextDark
                     )
@@ -505,6 +414,7 @@ fun StatistikScreen(
                         }
                     }
                 }
+            }
             }
         }
 
@@ -674,7 +584,7 @@ private fun GrafikBatang(
     onPilih: (Int) -> Unit
 ) {
     val tinggiMaks = 110.dp
-    val maks = menit.max().toFloat()
+    val maks = (menit.maxOrNull() ?: 0).coerceAtLeast(1).toFloat()
 
     Column {
         Row(
@@ -706,11 +616,12 @@ private fun GrafikBatang(
                         color = if (dipilih) TextDark else TextGray
                     )
                     Spacer(Modifier.height(6.dp))
-                    // Tinggi batang dihitung proporsional: tinggiMaks * (nilai / nilaiMaks)
+                    // Tinggi batang dihitung proporsional (minimal 4.dp jika 0 agar tetap terlihat & bebas NaN)
+                    val barHeight = if (nilai <= 0) 4.dp else (tinggiMaks * (nilai / maks)).coerceAtLeast(4.dp)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(tinggiMaks * (nilai / maks))
+                            .height(barHeight)
                             .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
                             .background(warna)
                     )
@@ -870,7 +781,7 @@ private fun ItemCatatanPikiran(
                 colors = ButtonDefaults.buttonColors(containerColor = Kuning)
             ) {
                 Text(
-                    text = "Simpan sebagai Tugas Baru →",
+                    text = "Simpan sebagai Tugas Baru",
                     fontSize = 14.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = TextDark
@@ -886,14 +797,27 @@ fun StatistikContent(
     viewModel: StatistikViewModel = viewModel(factory = StatistikViewModel.Factory)
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    var showLoginSheet by remember { mutableStateOf(false) }
+
     StatistikScreen(
         modifier = modifier,
+        userName = uiState.userName,
         jamFokus = uiState.totalFocusHours,
         langkahTuntas = uiState.completedStepsCount,
         hariKonsisten = uiState.streakDays,
         menitMingguan = uiState.weeklyMinutes,
         catatanEksternal = uiState.parkedNotes,
+        onOpenLogin = { showLoginSheet = true },
         onConvertNoteToTask = viewModel::convertNoteToTask,
         onDeleteNote = viewModel::resolveNote
     )
+
+    if (showLoginSheet) {
+        LoginBottomSheet(
+            currentUser = uiState.currentUser,
+            onDismissRequest = { showLoginSheet = false },
+            onLoginSuccess = viewModel::loginStudent,
+            onLogout = viewModel::logoutToGuest
+        )
+    }
 }

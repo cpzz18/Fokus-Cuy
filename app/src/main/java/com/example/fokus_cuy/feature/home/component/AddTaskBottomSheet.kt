@@ -90,7 +90,7 @@ fun AddTaskBottomSheet(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Tugas akan langsung tersimpan ke jadwal tanggal yang dipilih dan Matriks Eisenhower.",
+                text = "Tersimpan ke jadwal hari ini dan Matriks.",
                 fontSize = 12.5.sp,
                 color = Umber
             )
@@ -108,6 +108,13 @@ fun AddTaskBottomSheet(
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
                 colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Espresso,
+                    unfocusedTextColor = Espresso,
+                    focusedLabelColor = Espresso,
+                    unfocusedLabelColor = Umber,
+                    focusedPlaceholderColor = Umber.copy(alpha = 0.6f),
+                    unfocusedPlaceholderColor = Umber.copy(alpha = 0.6f),
+                    cursorColor = Marigold,
                     focusedBorderColor = Marigold,
                     unfocusedBorderColor = WarmBorder,
                     focusedContainerColor = WarmWhite,
@@ -126,6 +133,13 @@ fun AddTaskBottomSheet(
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
                 colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Espresso,
+                    unfocusedTextColor = Espresso,
+                    focusedLabelColor = Espresso,
+                    unfocusedLabelColor = Umber,
+                    focusedPlaceholderColor = Umber.copy(alpha = 0.6f),
+                    unfocusedPlaceholderColor = Umber.copy(alpha = 0.6f),
+                    cursorColor = Marigold,
                     focusedBorderColor = Marigold,
                     unfocusedBorderColor = WarmBorder,
                     focusedContainerColor = WarmWhite,
