@@ -1,6 +1,8 @@
 package com.example.fokus_cuy.ui.matriks
 
+import android.content.Context
 import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
@@ -164,7 +166,7 @@ private fun Quadrant.toEisenhower(): EisenhowerQuadrant = when (this) {
     Quadrant.Q4 -> EisenhowerQuadrant.Q4
 }
 
-private fun EisenhowerQuadrant.toDomainQuadrant(): Quadrant = when (this) {
+internal fun EisenhowerQuadrant.toDomainQuadrant(): Quadrant = when (this) {
     EisenhowerQuadrant.Q1 -> Quadrant.Q1
     EisenhowerQuadrant.Q2 -> Quadrant.Q2
     EisenhowerQuadrant.Q3 -> Quadrant.Q3
@@ -174,9 +176,14 @@ private fun EisenhowerQuadrant.toDomainQuadrant(): Quadrant = when (this) {
 @Composable
 fun MatriksScreen(
     modifier: Modifier = Modifier,
+    onStartFocusTask: (Task) -> Unit = {},
+    onOpenProfile: () -> Unit = {},
+    onOpenFaq: () -> Unit = {},
     viewModel: MatriksViewModel = viewModel(factory = MatriksViewModel.Factory)
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    com.example.fokus_cuy.core.designsystem.component.SyncDateOnResumeEffect(onSync = viewModel::syncCurrentDate)
+    androidx.compose.runtime.LaunchedEffect(Unit) { viewModel.syncCurrentDate() }
     val allTasksWithMeta = remember(uiState.tasks) {
         uiState.tasks.map { it to it.toMetadata() }
     }
@@ -184,15 +191,6 @@ fun MatriksScreen(
     // viewMode: "grid" (Grid 2x2) atau "tab" (Tab Kuadran)
     var viewMode by remember { mutableStateOf("grid") }
     var activeQuadrantTab by remember { mutableStateOf(EisenhowerQuadrant.Q1) }
-
-    // BottomSheet Dialog states
-    var showImportBottomSheet by remember { mutableStateOf(false) }
-    var initialQuadrantForImport by remember { mutableStateOf(EisenhowerQuadrant.Q1) }
-    var isDirectPdfImport by remember { mutableStateOf(false) }
-
-    var showProfileBottomSheet by remember { mutableStateOf(false) }
-    var showCompassBottomSheet by remember { mutableStateOf(false) }
-    var showLoginBottomSheet by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -205,8 +203,8 @@ fun MatriksScreen(
         FokusTopBar(
             userName = uiState.currentUser?.name ?: "Sobat Fokus",
             streakDays = uiState.streakDays,
-            onAvatarClick = { showProfileBottomSheet = true },
-            onCompassClick = { showCompassBottomSheet = true }
+            onAvatarClick = onOpenProfile,
+            onCompassClick = onOpenFaq
         )
         Column(
             modifier = Modifier
@@ -230,14 +228,8 @@ fun MatriksScreen(
             )
         }
 
-        // 2. Sub-header "Peta Prioritasmu" & Tombol Impor PDF
-        MatriksSectionHeader(
-            onImportPdfClick = {
-                initialQuadrantForImport = EisenhowerQuadrant.Q1
-                isDirectPdfImport = true
-                showImportBottomSheet = true
-            }
-        )
+        // 2. Sub-header "Peta Prioritasmu"
+        MatriksSectionHeader()
 
         // 3. Segmented Toggle (Grid 2x2 vs Tab Kuadran)
         ViewModeSwitcher(
@@ -283,11 +275,7 @@ fun MatriksScreen(
                         onMoveQuadrant = { task, newQ ->
                             viewModel.moveTaskQuadrant(task, newQ.toDomainQuadrant())
                         },
-                        onAddInQuadrant = { q ->
-                            initialQuadrantForImport = q
-                            isDirectPdfImport = false
-                            showImportBottomSheet = true
-                        }
+                        onStartFocusTask = onStartFocusTask
                     )
                 } else {
                     TabSingleQuadrantContent(
@@ -298,70 +286,11 @@ fun MatriksScreen(
                         onMoveQuadrant = { task, newQ ->
                             viewModel.moveTaskQuadrant(task, newQ.toDomainQuadrant())
                         },
-                        onAddInQuadrant = { q ->
-                            initialQuadrantForImport = q
-                            isDirectPdfImport = false
-                            showImportBottomSheet = true
-                        }
+                        onStartFocusTask = onStartFocusTask
                     )
                 }
             }
         }
-    }
-
-    // Modal BottomSheet Dialog "Ada Misi Baru Apa Hari Ini?"
-    if (showImportBottomSheet) {
-        ImportPdfBottomSheet(
-            onDismissRequest = { showImportBottomSheet = false },
-            initialQuadrant = initialQuadrantForImport,
-            isDirectPdfImport = isDirectPdfImport,
-            onSaveTask = { title, quadrant, subtasks ->
-                viewModel.saveNewTask(
-                    title = title,
-                    quadrant = quadrant.toDomainQuadrant(),
-                    subtasks = subtasks,
-                    source = if (isDirectPdfImport) TaskSource.AI_PDF else TaskSource.MANUAL
-                )
-                showImportBottomSheet = false
-            }
-        )
-    }
-
-    // Modal BottomSheet Dialog "Profil Pengguna"
-    if (showProfileBottomSheet) {
-        ProfileBottomSheet(
-            currentUser = uiState.currentUser,
-            streakDays = uiState.streakDays,
-            onDismissRequest = { showProfileBottomSheet = false },
-            onSwitchAccount = {
-                showProfileBottomSheet = false
-                showLoginBottomSheet = true
-            },
-            onLogout = {
-                viewModel.logoutToGuest()
-                showProfileBottomSheet = false
-            }
-        )
-    }
-
-    // Modal BottomSheet Dialog "Panduan 4 Alur Prototipe PRD"
-    if (showCompassBottomSheet) {
-        CompassGuideBottomSheet(
-            onDismissRequest = { showCompassBottomSheet = false },
-            onOpenLogin = {
-                showCompassBottomSheet = false
-                showLoginBottomSheet = true
-            }
-        )
-    }
-
-    if (showLoginBottomSheet) {
-        LoginBottomSheet(
-            currentUser = uiState.currentUser,
-            onDismissRequest = { showLoginBottomSheet = false },
-            onLoginSuccess = viewModel::loginStudent,
-            onLogout = viewModel::logoutToGuest
-        )
     }
 }
 
@@ -530,9 +459,7 @@ private fun TopHeaderSection(
 
 /** Sub-header Halaman Matriks ("Peta Prioritasmu" & Tombol Impor PDF) */
 @Composable
-private fun MatriksSectionHeader(
-    onImportPdfClick: () -> Unit
-) {
+private fun MatriksSectionHeader() {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -555,31 +482,6 @@ private fun MatriksSectionHeader(
                 fontSize = 12.sp,
                 color = GrayText
             )
-        }
-
-        // Tombol Impor Modul PDF
-        Surface(
-            color = Color(0xFFFFF6CC),
-            shape = RoundedCornerShape(50),
-            border = BorderStroke(1.dp, Color(0x66FFAA00)),
-            shadowElevation = 1.dp,
-            modifier = Modifier
-                .padding(start = 8.dp)
-                .bounceClick(pressedScale = 0.94f, shape = RoundedCornerShape(50)) { onImportPdfClick() }
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-            ) {
-                SparkleIcon(size = 14.dp, color = Color(0xFFFFAA00))
-                Spacer(modifier = Modifier.width(5.dp))
-                Text(
-                    text = "Impor Modul PDF",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = DarkText
-                )
-            }
         }
     }
 }
@@ -721,7 +623,7 @@ private fun Grid2x2Content(
     onToggleTask: (Task) -> Unit,
     onDeleteTask: (Task) -> Unit,
     onMoveQuadrant: (Task, EisenhowerQuadrant) -> Unit,
-    onAddInQuadrant: (EisenhowerQuadrant) -> Unit
+    onStartFocusTask: (Task) -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -736,7 +638,7 @@ private fun Grid2x2Content(
                 onToggleTask = onToggleTask,
                 onDeleteTask = onDeleteTask,
                 onMoveQuadrant = onMoveQuadrant,
-                onAddClick = { onAddInQuadrant(q) },
+                onStartFocusTask = onStartFocusTask,
                 expanded = false,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -754,7 +656,7 @@ private fun TabSingleQuadrantContent(
     onToggleTask: (Task) -> Unit,
     onDeleteTask: (Task) -> Unit,
     onMoveQuadrant: (Task, EisenhowerQuadrant) -> Unit,
-    onAddInQuadrant: (EisenhowerQuadrant) -> Unit
+    onStartFocusTask: (Task) -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -767,7 +669,7 @@ private fun TabSingleQuadrantContent(
             onToggleTask = onToggleTask,
             onDeleteTask = onDeleteTask,
             onMoveQuadrant = onMoveQuadrant,
-            onAddClick = { onAddInQuadrant(quadrant) },
+            onStartFocusTask = onStartFocusTask,
             expanded = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -782,7 +684,7 @@ private fun QuadrantSection(
     onToggleTask: (Task) -> Unit,
     onDeleteTask: (Task) -> Unit,
     onMoveQuadrant: (Task, EisenhowerQuadrant) -> Unit,
-    onAddClick: () -> Unit,
+    onStartFocusTask: (Task) -> Unit,
     expanded: Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -836,26 +738,6 @@ private fun QuadrantSection(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-
-                // Plus Button (+)
-                Surface(
-                    color = Color.White.copy(alpha = 0.95f),
-                    shape = CircleShape,
-                    border = BorderStroke(1.dp, Color(0x1A000000)),
-                    modifier = Modifier.bounceClick(pressedScale = 0.9f, shape = CircleShape) { onAddClick() }
-                ) {
-                    Box(
-                        modifier = Modifier.size(28.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "+",
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = DarkText
-                        )
-                    }
-                }
             }
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -865,27 +747,17 @@ private fun QuadrantSection(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(if (expanded) 180.dp else 90.dp)
+                        .height(if (expanded) 180.dp else 78.dp)
                         .background(Color.White.copy(alpha = 0.4f), shape = RoundedCornerShape(16.dp))
                         .border(1.dp, Color(0x1A000000), shape = RoundedCornerShape(16.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = "Belum ada misi di kuadran ini.",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = GrayText
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "+ Tambah tugas sekarang",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = quadrant.accent,
-                            modifier = Modifier.bounceClick { onAddClick() }
-                        )
-                    }
+                    Text(
+                        text = "Belum ada misi di kuadran ini.",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = GrayText
+                    )
                 }
             } else {
                 Column(
@@ -898,7 +770,8 @@ private fun QuadrantSection(
                             quadrant = quadrant,
                             onToggle = { onToggleTask(task) },
                             onDelete = { onDeleteTask(task) },
-                            onMoveQuadrant = { targetQ -> onMoveQuadrant(task, targetQ) }
+                            onMoveQuadrant = { targetQ -> onMoveQuadrant(task, targetQ) },
+                            onStartFocus = { onStartFocusTask(task) }
                         )
                     }
                 }
@@ -915,7 +788,8 @@ private fun MatriksTaskCard(
     quadrant: EisenhowerQuadrant,
     onToggle: () -> Unit,
     onDelete: () -> Unit,
-    onMoveQuadrant: (EisenhowerQuadrant) -> Unit
+    onMoveQuadrant: (EisenhowerQuadrant) -> Unit,
+    onStartFocus: () -> Unit
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
 
@@ -1000,20 +874,24 @@ private fun MatriksTaskCard(
 
             // Action Buttons (Play Focus + Options Menu)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                // Focus Play Button
-                Surface(
-                    color = Color(0xFFFFF6CC),
-                    shape = CircleShape,
-                    modifier = Modifier
-                        .size(30.dp)
-                        .bounceClick(pressedScale = 0.9f, shape = CircleShape) { }
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        PlayTriangleIcon(size = 11.dp, color = DarkText)
+                if (!task.isCompleted) {
+                    // Focus Play Button
+                    Surface(
+                        color = Color(0xFFFFF6CC),
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .size(30.dp)
+                            .bounceClick(pressedScale = 0.9f, shape = CircleShape) {
+                                onStartFocus()
+                            }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            PlayTriangleIcon(size = 11.dp, color = DarkText)
+                        }
                     }
-                }
 
-                Spacer(modifier = Modifier.width(4.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                }
 
                 // Menu Opsi (3-dots)
                 Box {
@@ -1087,628 +965,28 @@ private fun MatriksTaskCard(
     }
 }
 
-/** Dialog BottomSheet "Panduan 4 Alur Prototipe PRD" sesuai dengan screenshot */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun CompassGuideBottomSheet(
-    onDismissRequest: () -> Unit,
-    onOpenLogin: () -> Unit = {}
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-    ModalBottomSheet(
-        onDismissRequest = onDismissRequest,
-        sheetState = sheetState,
-        containerColor = CreamBg,
-        dragHandle = {
-            Surface(
-                color = GrayText.copy(alpha = 0.3f),
-                shape = CircleShape,
-                modifier = Modifier
-                    .padding(vertical = 10.dp)
-                    .size(width = 38.dp, height = 4.dp)
-            ) {}
-        }
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp)
-                .padding(bottom = 24.dp)
-        ) {
-            // Header: Logo + Title + Subtitle + Close (✕)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    FokusLogoIcon(size = 28.dp)
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column {
-                        Text(
-                            text = "Panduan 4 Alur Prototipe PRD",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = DarkText,
-                            letterSpacing = (-0.3).sp
-                        )
-                        Text(
-                            text = "Jelajahi alur interaktif aplikasi dari awal hingga akhir",
-                            fontSize = 11.5.sp,
-                            color = GrayText
-                        )
-                    }
-                }
-
-                Surface(
-                    color = Color.Transparent,
-                    shape = CircleShape,
-                    modifier = Modifier
-                        .size(32.dp)
-                        .bounceClick(pressedScale = 0.88f) { onDismissRequest() }
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            text = "✕",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = GrayText
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Item 0: Banner Login (Kuning Soft)
-            Surface(
-                color = Color(0xFFFFFDF0),
-                shape = RoundedCornerShape(20.dp),
-                border = BorderStroke(1.dp, Color(0xFFFDE68A)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(
-                                text = "Fitur Login & Akun Mahasiswa",
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = DarkText
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Surface(
-                                color = YellowPrimary,
-                                shape = RoundedCornerShape(50)
-                            ) {
-                                Text(
-                                    text = "BARU",
-                                    fontSize = 9.5.sp,
-                                    fontWeight = FontWeight.Black,
-                                    color = DarkText,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-
-                        // Button Buka Login
-                        Surface(
-                            color = InkBg,
-                            shape = RoundedCornerShape(50),
-                            modifier = Modifier.bounceClick { onOpenLogin() }
-                        ) {
-                            Text(
-                                text = "Buka Login",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = YellowPrimary,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    Text(
-                        text = "Masuk dengan SSO Google/Kampus, email, atau coba Mode Tamu.",
-                        fontSize = 11.5.sp,
-                        color = GrayText,
-                        lineHeight = 16.sp
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Item 1: Pecah Tugas AI & Manual
-            GuideFlowCard(
-                stepNumber = "1",
-                title = "Pecah Tugas AI & Manual",
-                buttonText = "▶ Uji Alur 1",
-                description = "Klik FAB (+) → Buka Lembar Tambah Tugas → Pilih file PDF (Modul Kuliah) → AI mengurai jadi 4 langkah kecil dengan estimasi Pomodoro → Simpan ke Matriks."
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Item 2: Mulai Fokus & Aturan 2 Menit (The Hook)
-            GuideFlowCard(
-                stepNumber = "2",
-                title = "Mulai Fokus & Aturan 2 Menit (The Hook)",
-                buttonText = "▶ Uji Alur 2",
-                description = "Buka Detail Roadmap Tugas → Klik tombol 'Gas Fokus' pada sub-tugas → Pindah ke Tab Fokus → Coba mode Aturan 2 Menit → Selesai memicu dialog momentum 25 menit."
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Item 3: Isolasi Distraksi Tanpa Jeda (Parkir Pikiran)
-            GuideFlowCard(
-                stepNumber = "3",
-                title = "Isolasi Distraksi Tanpa Jeda (Parkir Pikiran)",
-                buttonText = "▶ Uji Alur 3",
-                description = "Saat timer Pomodoro berdetak → Muncul distraksi di kepala → Klik tombol 'Parkir Pikiran' → Tulis secepat kilat (timer tetap berdetak di background!) → Simpan & amankan di Brankas."
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Item 4: Penyelesaian & Evaluasi (Statistik & Brankas)
-            GuideFlowCard(
-                stepNumber = "4",
-                title = "Penyelesaian & Evaluasi (Statistik & Brankas)",
-                buttonText = "▶ Uji Alur 4",
-                description = "Timer mencapai 00:00 → Dialog Selebrasi Piala & Konfeti Emas → Centang sub-tugas tuntas → Lihat grafik jam fokus mingguan & kelola Brankas Parkir Pikiran."
-            )
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            // Tombol Siap, Mulai Jelajahi Sendiri
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
-            ) {
-                PressableSurface(
-                    onClick = onDismissRequest,
-                    color = InkBg,
-                    shape = RoundedCornerShape(50),
-                    border = BorderStroke(1.dp, InkBorder),
-                    shadowElevation = 2.dp
-                ) {
-                    Text(
-                        text = "Siap, Mulai Jelajahi Sendiri",
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
-                    )
-                }
-            }
-        }
-    }
-}
-
-/** Card Alur Panduan PRD */
-@Composable
-private fun GuideFlowCard(
-    stepNumber: String,
-    title: String,
-    buttonText: String,
-    description: String
-) {
-    Surface(
-        color = CardWhite,
-        shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(1.dp, LightBorder),
-        shadowElevation = 1.dp,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier
-                .innerHighlight(alpha = 0.4f, corner = 20.dp)
-                .padding(14.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    // Circle Step Number
-                    Surface(
-                        color = Color(0xFFFFF6CC),
-                        shape = CircleShape,
-                        border = BorderStroke(1.dp, Color(0x33FFAA00)),
-                        modifier = Modifier.size(26.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = stepNumber,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = DarkText
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.width(10.dp))
-
-                    Text(
-                        text = title,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = DarkText,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(6.dp))
-
-                // Yellow Uji Alur Button
-                Surface(
-                    color = YellowPrimary,
-                    shape = RoundedCornerShape(50),
-                    border = BorderStroke(1.dp, YellowBorder),
-                    modifier = Modifier.bounceClick { }
-                ) {
-                    Text(
-                        text = buttonText,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = DarkText,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Text(
-                text = description,
-                fontSize = 11.5.sp,
-                color = GrayText,
-                lineHeight = 16.sp
-            )
-        }
-    }
-}
-
-/** Dialog BottomSheet "Profil Pengguna" sesuai dengan screenshot */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun ProfileBottomSheet(
-    onDismissRequest: () -> Unit,
-    currentUser: User? = null,
-    streakDays: Int = 0,
-    onSwitchAccount: () -> Unit = {},
-    onLogout: () -> Unit = {}
-) {
-    val displayName = currentUser?.name ?: "Sobat Fokus"
-    val displayEmail = currentUser?.email ?: "Mode Tamu (Offline)"
-    val displayCampus = currentUser?.campus ?: "Ketuk tombol Login di Kompas untuk masuk"
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-    ModalBottomSheet(
-        onDismissRequest = onDismissRequest,
-        sheetState = sheetState,
-        containerColor = CreamBg,
-        dragHandle = {
-            Surface(
-                color = GrayText.copy(alpha = 0.3f),
-                shape = CircleShape,
-                modifier = Modifier
-                    .padding(vertical = 10.dp)
-                    .size(width = 38.dp, height = 4.dp)
-            ) {}
-        }
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp)
-                .padding(bottom = 28.dp)
-        ) {
-            // Header: Judul "Profil Pengguna" & Close Button (✕)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Profil Pengguna",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = DarkText
-                )
-
-                Surface(
-                    color = Color.Transparent,
-                    shape = CircleShape,
-                    modifier = Modifier
-                        .size(32.dp)
-                        .bounceClick(pressedScale = 0.88f) { onDismissRequest() }
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            text = "✕",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = GrayText
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // 1. User Info Card
-            Surface(
-                color = CardWhite,
-                shape = RoundedCornerShape(22.dp),
-                border = BorderStroke(1.dp, LightBorder),
-                shadowElevation = 1.dp,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .innerHighlight(alpha = 0.4f, corner = 22.dp)
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Avatar DP Initials
-                    Surface(
-                        color = YellowPrimary,
-                        shape = CircleShape,
-                        border = BorderStroke(1.5.dp, YellowBorder),
-                        modifier = Modifier.size(52.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = "DP",
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Black,
-                                color = DarkText
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.width(14.dp))
-
-                    // User Details
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = displayName,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = DarkText
-                            )
-
-                            // Badge Pill "🛡 Mahasiswa"
-                            Surface(
-                                color = Color(0xFFF0FDF4),
-                                shape = RoundedCornerShape(50),
-                                border = BorderStroke(1.dp, Color(0xFFBBF7D0))
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                ) {
-                                    Text(
-                                        text = "🛡 Mahasiswa",
-                                        fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF15803D)
-                                    )
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(4.dp))
-
-                        Text(
-                            text = "✉ $displayEmail",
-                            fontSize = 12.sp,
-                            color = GrayText
-                        )
-
-                        Spacer(modifier = Modifier.height(2.dp))
-
-                        Text(
-                            text = "🎓 $displayCampus",
-                            fontSize = 12.sp,
-                            color = GrayText
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // 2. Stats Row (2 Cards)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                // Stat 1: 5 Hari STREAK BERTURUT
-                Surface(
-                    color = CardWhite,
-                    shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(1.dp, LightBorder),
-                    shadowElevation = 1.dp,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Surface(
-                            color = StreakBg,
-                            shape = CircleShape,
-                            border = BorderStroke(1.dp, StreakBorder),
-                            modifier = Modifier.size(34.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                FlameIcon(size = 16.dp)
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.width(10.dp))
-
-                        Column {
-                            Text(
-                                text = "$streakDays Hari",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = DarkText
-                            )
-                            Text(
-                                text = "STREAK BERTURUT",
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = GrayText,
-                                letterSpacing = 0.2.sp
-                            )
-                        }
-                    }
-                }
-
-                // Stat 2: 12.8 Jam FOKUS MINGGU INI
-                Surface(
-                    color = CardWhite,
-                    shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(1.dp, LightBorder),
-                    shadowElevation = 1.dp,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Surface(
-                            color = Color(0xFFFFF6CC),
-                            shape = CircleShape,
-                            border = BorderStroke(1.dp, Color(0x33FFAA00)),
-                            modifier = Modifier.size(34.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                ClockIcon(size = 16.dp, color = Color(0xFFFFAA00))
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.width(10.dp))
-
-                        Column {
-                            Text(
-                                text = "12.8 Jam",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = DarkText
-                            )
-                            Text(
-                                text = "FOKUS MINGGU INI",
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = GrayText,
-                                letterSpacing = 0.2.sp
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // 3. Tombol Ganti Akun Mahasiswa Lain
-            PressableSurface(
-                onClick = onSwitchAccount,
-                color = CardWhite,
-                shape = RoundedCornerShape(50),
-                border = BorderStroke(1.dp, LightBorder),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(vertical = 12.dp)
-                ) {
-                    Text(text = "⇄", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = DarkText)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Ganti Akun Mahasiswa Lain",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = DarkText
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // 4. Tombol Keluar dari Sesi
-            PressableSurface(
-                onClick = onLogout,
-                color = CardWhite,
-                shape = RoundedCornerShape(50),
-                border = BorderStroke(1.dp, Color(0xFFFECDD3)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(vertical = 12.dp)
-                ) {
-                    Text(text = "↳", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD97706))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Keluar dari Sesi",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFFD9381E)
-                    )
-                }
-            }
-        }
-    }
-}
-
 /** Dialog BottomSheet "Ada Misi Baru Apa Hari Ini?" sesuai dengan screenshot */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ImportPdfBottomSheet(
     onDismissRequest: () -> Unit,
-    onSaveTask: (String, EisenhowerQuadrant, List<Pair<String, Int>>) -> Unit,
+    onSaveTask: (String, EisenhowerQuadrant, List<Pair<String, Int>>, TaskSource) -> Unit,
     initialQuadrant: EisenhowerQuadrant = EisenhowerQuadrant.Q1,
     isDirectPdfImport: Boolean = false
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
-    var taskTitle by remember { mutableStateOf("Laporan Praktikum Basis Data Bab 3") }
+    var taskTitle by remember { mutableStateOf("") }
     var selectedQuadrant by remember { mutableStateOf(initialQuadrant) }
 
     // Mode Switcher: 0 = Pecah Pakai AI (PDF), 1 = Ketik Manual (Offline)
     var inputMode by remember { mutableIntStateOf(0) }
 
     // Mode AI (PDF) state
-    var selectedPdfIndex by remember { mutableIntStateOf(0) }
     var pickedPdfUri by remember { mutableStateOf<Uri?>(null) }
     var pickedPdfName by remember { mutableStateOf<String?>(null) }
+    var pickedPdfSizeLabel by remember { mutableStateOf<String?>(null) }
     var isAiLoading by remember { mutableStateOf(false) }
     var aiErrorMessage by remember { mutableStateOf<String?>(null) }
 
@@ -1716,36 +994,22 @@ fun ImportPdfBottomSheet(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
+            val (resolvedName, resolvedSize) = resolvePdfMetadata(context, uri)
             pickedPdfUri = uri
-            pickedPdfName = uri.lastPathSegment?.substringAfterLast('/') ?: "dokumen_terpilih.pdf"
+            pickedPdfName = resolvedName
+            pickedPdfSizeLabel = resolvedSize
+            if (taskTitle.isBlank()) {
+                taskTitle = resolvedName.substringBeforeLast('.').replace('_', ' ').take(100)
+            }
             aiErrorMessage = null
         }
     }
 
-    val samplePdfs = listOf(
-        Pair("Modul_Praktikum_Basis_Data_Bab3.pdf", "Normalisasi Database & Query SQL • 1.8 MB"),
-        Pair("Silabus_Tugas_Kalkulus_Lanjut.pdf", "Integral Lipat Dua & Volume Ruang • 940 KB"),
-        Pair("Brief_Presentasi_Etika_Profesi.pdf", "Studi Kasus Hak Cipta Perangkat Lunak • 2.1 MB")
-    )
-
     // Mode Manual (Offline) state
-    var manualText by remember {
-        mutableStateOf(
-            "Baca modul bab pendahuluan\nRangkum poin utama konsep\nKerjakan latihan studi kasus"
-        )
-    }
+    var manualText by remember { mutableStateOf("") }
 
-    // Subtasks Preview State
-    var subtasks by remember {
-        mutableStateOf(
-            listOf(
-                Pair("Baca bab pendahuluan konsep", 1),
-                Pair("Bikin tabel contoh normalisasi", 2),
-                Pair("Tulis query SQL CREATE TABLE", 2),
-                Pair("Tanggapan layar hasil running", 1)
-            )
-        )
-    }
+    // Subtasks Preview State (kosong awal, terisi setelah AI / manual / + Tambah Langkah)
+    var subtasks by remember { mutableStateOf<List<Pair<String, Int>>>(emptyList()) }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -1831,7 +1095,11 @@ fun ImportPdfBottomSheet(
                 Spacer(modifier = Modifier.height(6.dp))
                 OutlinedTextField(
                     value = taskTitle,
-                    onValueChange = { taskTitle = it },
+                    onValueChange = {
+                        taskTitle = it
+                        aiErrorMessage = null
+                    },
+                    placeholder = { Text("Contoh: Laporan Praktikum Basis Data") },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
                     colors = OutlinedTextFieldDefaults.colors(
@@ -1840,7 +1108,10 @@ fun ImportPdfBottomSheet(
                         focusedBorderColor = YellowBorder,
                         unfocusedBorderColor = LightBorder,
                         focusedTextColor = DarkText,
-                        unfocusedTextColor = DarkText
+                        unfocusedTextColor = DarkText,
+                        focusedPlaceholderColor = GrayText.copy(alpha = 0.6f),
+                        unfocusedPlaceholderColor = GrayText.copy(alpha = 0.6f),
+                        cursorColor = OrangeAccent
                     ),
                     singleLine = true
                 )
@@ -2016,63 +1287,59 @@ fun ImportPdfBottomSheet(
                             modifier = Modifier.padding(horizontal = 8.dp)
                         )
 
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        // Sample PDF Selection
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = "PILIH CONTOH MODUL KULIAH:",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = GrayText
-                            )
-
-                            samplePdfs.forEachIndexed { index, (fileName, desc) ->
-                                val isSelected = selectedPdfIndex == index
-                                Surface(
-                                    color = CardWhite,
-                                    shape = RoundedCornerShape(14.dp),
-                                    border = BorderStroke(1.dp, if (isSelected) YellowBorder else LightBorder),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .bounceClick { selectedPdfIndex = index }
+                        // Kartu Dokumen PDF Terpilih (jika user sudah upload PDF dari HP)
+                        if (pickedPdfUri != null && pickedPdfName != null) {
+                            Surface(
+                                color = CardWhite,
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.5.dp, YellowBorder),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(10.dp),
-                                        verticalAlignment = Alignment.CenterVertically
+                                    Text(text = "📄", fontSize = 18.sp)
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = pickedPdfName.orEmpty(),
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = DarkText,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = pickedPdfSizeLabel?.let { "Siap diurai Gemini AI • $it" }
+                                                ?: "Siap diurai Gemini AI",
+                                            fontSize = 10.5.sp,
+                                            color = GrayText
+                                        )
+                                    }
+                                    Surface(
+                                        color = YellowPrimary,
+                                        shape = CircleShape,
+                                        modifier = Modifier.size(20.dp)
                                     ) {
-                                        Text(text = "📄", fontSize = 16.sp)
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = fileName,
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = DarkText,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = desc,
-                                                fontSize = 10.5.sp,
-                                                color = GrayText
-                                            )
-                                        }
-                                        if (isSelected) {
-                                            Surface(
-                                                color = YellowPrimary,
-                                                shape = CircleShape,
-                                                modifier = Modifier.size(18.dp)
-                                            ) {
-                                                Box(contentAlignment = Alignment.Center) {
-                                                    CheckIcon(size = 10.dp, color = DarkText)
-                                                }
-                                            }
+                                        Box(contentAlignment = Alignment.Center) {
+                                            CheckIcon(size = 11.dp, color = DarkText)
                                         }
                                     }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "✕",
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = GrayText,
+                                        modifier = Modifier
+                                            .bounceClick {
+                                                pickedPdfUri = null
+                                                pickedPdfName = null
+                                                pickedPdfSizeLabel = null
+                                            }
+                                            .padding(4.dp)
+                                    )
                                 }
                             }
                         }
@@ -2086,17 +1353,14 @@ fun ImportPdfBottomSheet(
                                     isAiLoading = true
                                     aiErrorMessage = null
                                     coroutineScope.launch {
-                                        val sample = samplePdfs.getOrNull(selectedPdfIndex)
                                         val result = GeminiTaskBreakdownService.breakdownTask(
                                             context = context,
                                             taskTitle = taskTitle,
-                                            pdfUri = pickedPdfUri,
-                                            fallbackFileName = sample?.first,
-                                            fallbackDesc = sample?.second
+                                            pdfUri = pickedPdfUri
                                         )
                                         isAiLoading = false
                                         result.onSuccess { breakdown ->
-                                            if (isDirectPdfImport && !breakdown.suggestedTitle.isNullOrBlank()) {
+                                            if (taskTitle.isBlank() && !breakdown.suggestedTitle.isNullOrBlank()) {
                                                 taskTitle = breakdown.suggestedTitle
                                             }
                                             subtasks = breakdown.subtasks
@@ -2303,15 +1567,26 @@ fun ImportPdfBottomSheet(
                     }
                 }
 
-                // Tombol Simpan ke Matriks →
+                // Tombol Simpan ke Matriks
                 PressableSurface(
                     onClick = {
-                        if (taskTitle.isNotBlank()) {
+                        val effectiveTitle = taskTitle.trim().ifBlank {
+                            pickedPdfName?.substringBeforeLast('.')?.replace('_', ' ').orEmpty()
+                        }
+                        if (effectiveTitle.isNotBlank()) {
+                            val source = if (inputMode == 0 && (pickedPdfUri != null || subtasks.isNotEmpty())) {
+                                TaskSource.AI_PDF
+                            } else {
+                                TaskSource.MANUAL
+                            }
                             onSaveTask(
-                                taskTitle,
+                                effectiveTitle,
                                 selectedQuadrant,
-                                subtasks
+                                subtasks,
+                                source
                             )
+                        } else {
+                            aiErrorMessage = "Isi judul tugas atau pilih file PDF terlebih dahulu."
                         }
                     },
                     color = YellowPrimary,
@@ -2468,4 +1743,36 @@ private fun SubtaskPreviewRow(
             )
         }
     }
+}
+
+private fun resolvePdfMetadata(context: Context, uri: Uri): Pair<String, String?> {
+    var displayName: String? = null
+    var sizeBytes: Long? = null
+    runCatching {
+        context.contentResolver.query(
+            uri,
+            arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+            null,
+            null,
+            null
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (nameIdx >= 0) displayName = cursor.getString(nameIdx)
+                val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) sizeBytes = cursor.getLong(sizeIdx)
+            }
+        }
+    }
+    val finalName = displayName?.takeIf { it.isNotBlank() }
+        ?: uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { "dokumen.pdf" }
+        ?: "dokumen.pdf"
+    val sizeLabel = sizeBytes?.let { bytes ->
+        when {
+            bytes >= 1024 * 1024 -> String.format("%.1f MB", bytes / (1024f * 1024f))
+            bytes >= 1024 -> "${bytes / 1024} KB"
+            else -> "$bytes B"
+        }
+    }
+    return finalName to sizeLabel
 }

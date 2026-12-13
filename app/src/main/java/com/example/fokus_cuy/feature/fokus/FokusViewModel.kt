@@ -22,6 +22,7 @@ import com.example.fokus_cuy.domain.repository.FocusSessionRepository
 import com.example.fokus_cuy.domain.repository.TaskRepository
 import com.example.fokus_cuy.domain.repository.UserRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -58,6 +59,15 @@ class FokusViewModel(
     private val clock: Clock = Clock.systemDefaultZone()
 ) : ViewModel() {
 
+    private val currentTodayFlow = MutableStateFlow(LocalDate.now(clock))
+
+    fun syncCurrentDate() {
+        val latest = LocalDate.now(clock)
+        if (currentTodayFlow.value != latest) {
+            currentTodayFlow.value = latest
+        }
+    }
+
     private val userFlow = userRepository.observeCurrentUser()
     private val userIdFlow = userFlow
         .map { it?.id ?: "user_guest_local" }
@@ -67,19 +77,30 @@ class FokusViewModel(
         taskRepository.observeAllActiveTasks(uid)
     }
 
-    private val streakFlow = userIdFlow.flatMapLatest { uid ->
-        focusSessionRepository.observeFocusDays(uid).map { days ->
-            StreakCalculator.calculate(days, LocalDate.now(clock))
-        }
+    private val streakFlow = combine(
+        userIdFlow.flatMapLatest { uid -> focusSessionRepository.observeFocusDays(uid) },
+        currentTodayFlow
+    ) { days, curToday ->
+        StreakCalculator.calculate(days, curToday)
+    }
+
+    private val preferredTaskIdFlow = MutableStateFlow<String?>(null)
+
+    fun setPreferredTask(taskId: String?) {
+        preferredTaskIdFlow.value = taskId
     }
 
     val uiState: StateFlow<FokusUiState> = combine(
         userFlow,
         tasksFlow,
-        streakFlow
-    ) { user, tasks, streak ->
+        streakFlow,
+        preferredTaskIdFlow
+    ) { user, tasks, streak, preferredTaskId ->
         val (groups, bindings) = mapTasksToGroups(tasks)
-        val firstStepId = groups.firstOrNull()?.steps?.firstOrNull()?.id ?: 1
+        val preferredStepId = preferredTaskId?.let { targetId ->
+            bindings.entries.firstOrNull { it.value.taskId == targetId }?.key
+        }
+        val firstStepId = preferredStepId ?: groups.firstOrNull()?.steps?.firstOrNull()?.id ?: 1
         FokusUiState(
             userName = user?.name ?: "Sobat Fokus",
             streakDays = streak,
@@ -205,38 +226,21 @@ class FokusViewModel(
         provider: AuthProvider,
         avatarUrl: String? = null
     ) {
-        val cleanName = name.trim()
-        if (cleanName.isEmpty()) return
+        if (name.trim().isEmpty()) return
         viewModelScope.launch {
-            val current = userRepository.ensureLocalGuestUser()
-            val now = clock.millis()
-            userRepository.upsertUser(
-                current.copy(
-                    name = cleanName.take(100),
-                    email = email.trim().ifBlank { null },
-                    campus = campus.trim().ifBlank { null },
-                    avatarUrl = avatarUrl ?: current.avatarUrl,
-                    authProvider = provider,
-                    lastLoginAt = now,
-                    updatedAt = now
-                )
+            userRepository.signInStudent(
+                name = name,
+                email = email,
+                campus = campus,
+                provider = provider,
+                avatarUrl = avatarUrl
             )
         }
     }
 
     fun logoutToGuest() {
         viewModelScope.launch {
-            val current = userRepository.ensureLocalGuestUser()
-            val now = clock.millis()
-            userRepository.upsertUser(
-                current.copy(
-                    name = "Sobat Fokus",
-                    email = null,
-                    campus = null,
-                    authProvider = AuthProvider.GUEST,
-                    updatedAt = now
-                )
-            )
+            userRepository.switchToGuest()
         }
     }
 
