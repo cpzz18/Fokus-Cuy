@@ -1,4 +1,4 @@
-package com.example.fokus_cuy
+package com.example.fokus_cuy.feature.statistik
 
 // ==========================================
 // 1. IMPORT PUSTAKA & KOMPONEN JETPACK COMPOSE

@@ -1,4 +1,4 @@
-package com.example.fokus_cuy
+package com.example.fokus_cuy.feature.fokus
 
 /*
  * DOKUMENTASI FITUR FOKUSCUY
@@ -66,6 +66,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.fokus_cuy.R
 import com.example.fokus_cuy.core.designsystem.component.FokusTopBar
 import com.example.fokus_cuy.core.designsystem.theme.Dimens
 import com.example.fokus_cuy.core.designsystem.theme.Espresso

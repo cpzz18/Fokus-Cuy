@@ -5,7 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.example.fokus_cuy.navigation.AppNavHost
-import com.example.fokus_cuy.ui.theme.FokusCuyTheme
+import com.example.fokus_cuy.core.designsystem.theme.FokusCuyTheme
 
 class MainActivity : ComponentActivity() {
 

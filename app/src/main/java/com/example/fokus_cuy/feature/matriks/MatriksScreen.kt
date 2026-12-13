@@ -1,4 +1,4 @@
-package com.example.fokus_cuy.ui.matriks
+package com.example.fokus_cuy.feature.matriks
 
 import android.content.Context
 import android.net.Uri

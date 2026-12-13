@@ -6,9 +6,6 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.fokus_cuy.FokusCuyApplication
-import com.example.fokus_cuy.FokusMode
-import com.example.fokus_cuy.FokusSubTask
-import com.example.fokus_cuy.FokusTaskGroup
 import com.example.fokus_cuy.domain.StreakCalculator
 import com.example.fokus_cuy.domain.model.AuthProvider
 import com.example.fokus_cuy.domain.model.DistractionNote

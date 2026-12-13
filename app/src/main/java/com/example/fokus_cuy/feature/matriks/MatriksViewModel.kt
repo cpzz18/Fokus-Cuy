@@ -1,4 +1,4 @@
-package com.example.fokus_cuy.ui.matriks
+package com.example.fokus_cuy.feature.matriks
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider

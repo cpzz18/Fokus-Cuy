@@ -48,8 +48,8 @@ import com.example.fokus_cuy.core.designsystem.theme.Q1Bg
 import com.example.fokus_cuy.core.designsystem.theme.Q1Border
 import com.example.fokus_cuy.core.designsystem.theme.Vanilla
 import com.example.fokus_cuy.core.designsystem.theme.WarmBorder
-import com.example.fokus_cuy.FokusContent
-import com.example.fokus_cuy.StatistikContent
+import com.example.fokus_cuy.feature.fokus.FokusContent
+import com.example.fokus_cuy.feature.statistik.StatistikContent
 import com.example.fokus_cuy.core.designsystem.component.FaqBottomSheet
 import com.example.fokus_cuy.core.designsystem.component.SyncDateOnResumeEffect
 import com.example.fokus_cuy.feature.auth.AccountProfileBottomSheet
@@ -62,9 +62,9 @@ import com.example.fokus_cuy.feature.home.component.MainTaskCard
 import com.example.fokus_cuy.feature.home.component.NewTaskFab
 import com.example.fokus_cuy.feature.home.component.WeekCalendarCard
 import com.example.fokus_cuy.navigation.AppDestination
-import com.example.fokus_cuy.ui.matriks.ImportPdfBottomSheet
-import com.example.fokus_cuy.ui.matriks.MatriksScreen
-import com.example.fokus_cuy.ui.matriks.toDomainQuadrant
+import com.example.fokus_cuy.feature.matriks.ImportPdfBottomSheet
+import com.example.fokus_cuy.feature.matriks.MatriksScreen
+import com.example.fokus_cuy.feature.matriks.toDomainQuadrant
 
 @Composable
 fun HomeScreen(
