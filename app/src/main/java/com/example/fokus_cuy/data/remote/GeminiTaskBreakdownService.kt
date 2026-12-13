@@ -4,11 +4,14 @@ import android.content.Context
 import android.net.Uri
 import android.util.Base64
 import com.example.fokus_cuy.BuildConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
@@ -47,16 +50,12 @@ object GeminiTaskBreakdownService {
             )
         }
 
-        runCatching {
+        try {
             val parts = JSONArray()
 
             if (pdfUri != null) {
                 val pdfBytes = context.contentResolver.openInputStream(pdfUri)?.use { input ->
-                    val bytes = input.readBytes()
-                    require(bytes.size <= MAX_PDF_BYTES) {
-                        "Ukuran PDF maksimal 4 MB agar dapat diproses cepat oleh AI."
-                    }
-                    bytes
+                    readBoundedBytes(input, MAX_PDF_BYTES)
                 } ?: throw IllegalStateException("Gagal membaca file PDF yang dipilih.")
 
                 val encoded = Base64.encodeToString(pdfBytes, Base64.NO_WRAP)
@@ -110,12 +109,13 @@ object GeminiTaskBreakdownService {
                 )
             }
 
-            val url = URL("$ENDPOINT_BASE/$MODEL:generateContent?key=$apiKey")
+            val url = URL("$ENDPOINT_BASE/$MODEL:generateContent")
             val connection = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = TIMEOUT_MS
                 readTimeout = TIMEOUT_MS
                 doOutput = true
+                setRequestProperty("x-goog-api-key", apiKey)
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
             }
 
@@ -143,10 +143,30 @@ object GeminiTaskBreakdownService {
                     .getJSONObject(0)
                     .getString("text")
 
-                GroqTaskBreakdownService.parseBreakdownJson(textContent)
+                Result.success(AiBreakdownParser.parseBreakdownJson(textContent))
             } finally {
                 connection.disconnect()
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
         }
+    }
+
+    private fun readBoundedBytes(input: InputStream, maxBytes: Int): ByteArray {
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        val out = ByteArrayOutputStream()
+        var total = 0
+        while (true) {
+            val read = input.read(buffer)
+            if (read == -1) break
+            total += read
+            require(total <= maxBytes) {
+                "Ukuran PDF maksimal 4 MB agar dapat diproses cepat oleh AI."
+            }
+            out.write(buffer, 0, read)
+        }
+        return out.toByteArray()
     }
 }
