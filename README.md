@@ -93,11 +93,9 @@ GEMINI_API_KEY=<your-gemini-api-key>
 app/src/main/java/com/example/fokus_cuy/
 ├── FokusCuyApplication.kt           # Manual DI container (AppContainer) & bootstrap guest seed
 ├── MainActivity.kt                  # Entry point activity
-├── FokusScreen.kt                   # Tab Sesi Fokus & timer Pomodoro/Kilat/Istirahat
-├── StatistikScreen.kt               # Tab Statistik, grafik mingguan historis, & Brankas Pikiran
 ├── navigation/
 │   └── AppDestination.kt            # Definisi 4 tab utama (TODAY, MATRIX, FOCUS, STATS)
-├── core/designsystem/               # Tema Sunlight, modifier, FokusTopBar, FaqBottomSheet, BoundedDatePickerDialog
+├── core/designsystem/               # Tema Sunlight (Theme, Type, Color, Dimens), FokusTopBar, FaqBottomSheet, BoundedDatePickerDialog
 ├── domain/                          # Model domain murni, StreakCalculator, & kontrak repository
 ├── data/
 │   ├── local/
@@ -111,12 +109,13 @@ app/src/main/java/com/example/fokus_cuy/
 │   ├── repository/                  # Implementasi repository Room & transaksi idempotent
 │   └── seed/
 │       └── DebugDatabaseSeeder.kt   # Seeder demo khusus Mode Tamu pada build debug
-├── feature/
-│   ├── auth/                        # GoogleAuthHelper, AccountProfileBottomSheet, LoginBottomSheet
-│   ├── home/                        # HomeScreen, HomeViewModel, HomeUiState, & komponen Hari Ini
-│   ├── fokus/                       # FokusViewModel & FokusUiState
-│   └── statistik/                   # StatistikViewModel & StatistikUiState
-└── ui/matriks/                      # MatriksScreen, MatriksViewModel, & ImportPdfBottomSheet
+└── feature/
+    ├── auth/                        # GoogleAuthHelper, AccountProfileBottomSheet, LoginBottomSheet
+    ├── home/                        # HomeScreen, HomeViewModel, HomeUiState, & komponen Hari Ini
+    ├── matriks/                     # MatriksScreen, MatriksViewModel, & ImportPdfBottomSheet
+    ├── fokus/                       # FokusScreen, FokusViewModel, & FokusUiState
+    ├── splash/                      # SplashScreen & SplashViewModel
+    └── statistik/                   # StatistikScreen, StatistikViewModel, & StatistikUiState
 ```
 
 ---
