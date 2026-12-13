@@ -48,6 +48,15 @@ class MatriksViewModel(
     private val clock: Clock = Clock.systemDefaultZone()
 ) : ViewModel() {
 
+    private val currentTodayFlow = kotlinx.coroutines.flow.MutableStateFlow(LocalDate.now(clock))
+
+    fun syncCurrentDate() {
+        val latest = LocalDate.now(clock)
+        if (currentTodayFlow.value != latest) {
+            currentTodayFlow.value = latest
+        }
+    }
+
     private val userFlow = userRepository.observeCurrentUser()
     private val userIdFlow = userFlow
         .map { it?.id ?: "user_guest_local" }
@@ -61,10 +70,11 @@ class MatriksViewModel(
         distractionRepository.observeActiveNotes(uid)
     }
 
-    private val streakFlow = userIdFlow.flatMapLatest { uid ->
-        focusSessionRepository.observeFocusDays(uid).map { days ->
-            StreakCalculator.calculate(days, LocalDate.now(clock))
-        }
+    private val streakFlow = combine(
+        userIdFlow.flatMapLatest { uid -> focusSessionRepository.observeFocusDays(uid) },
+        currentTodayFlow
+    ) { days, curToday ->
+        StreakCalculator.calculate(days, curToday)
     }
 
     val uiState: StateFlow<MatriksUiState> = combine(
@@ -165,38 +175,21 @@ class MatriksViewModel(
         provider: AuthProvider,
         avatarUrl: String? = null
     ) {
-        val cleanName = name.trim()
-        if (cleanName.isEmpty()) return
+        if (name.trim().isEmpty()) return
         viewModelScope.launch {
-            val current = userRepository.ensureLocalGuestUser()
-            val now = clock.millis()
-            userRepository.upsertUser(
-                current.copy(
-                    name = cleanName.take(100),
-                    email = email.trim().ifBlank { null },
-                    campus = campus.trim().ifBlank { null },
-                    avatarUrl = avatarUrl ?: current.avatarUrl,
-                    authProvider = provider,
-                    lastLoginAt = now,
-                    updatedAt = now
-                )
+            userRepository.signInStudent(
+                name = name,
+                email = email,
+                campus = campus,
+                provider = provider,
+                avatarUrl = avatarUrl
             )
         }
     }
 
     fun logoutToGuest() {
         viewModelScope.launch {
-            val current = userRepository.ensureLocalGuestUser()
-            val now = clock.millis()
-            userRepository.upsertUser(
-                current.copy(
-                    name = "Sobat Fokus",
-                    email = null,
-                    campus = null,
-                    authProvider = AuthProvider.GUEST,
-                    updatedAt = now
-                )
-            )
+            userRepository.switchToGuest()
         }
     }
 
