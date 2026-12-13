@@ -17,7 +17,7 @@ import androidx.room.PrimaryKey
         )
     ],
     indices = [
-        Index(value = ["task_id", "order_index"])
+        Index(value = ["task_id", "deleted_at", "order_index"])
     ]
 )
 data class SubtaskEntity(

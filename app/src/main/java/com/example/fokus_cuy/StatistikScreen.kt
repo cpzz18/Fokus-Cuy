@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -69,6 +70,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -84,12 +86,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.fokus_cuy.core.designsystem.component.BoundedDatePickerDialog
 import com.example.fokus_cuy.core.designsystem.component.FokusTopBar
+import com.example.fokus_cuy.core.designsystem.modifier.bounceClick
+import com.example.fokus_cuy.core.designsystem.theme.Custard
 import com.example.fokus_cuy.core.designsystem.theme.Dimens
+import com.example.fokus_cuy.core.designsystem.theme.YellowBorder
 import com.example.fokus_cuy.domain.model.DistractionNote
-import com.example.fokus_cuy.feature.auth.LoginBottomSheet
 import com.example.fokus_cuy.feature.statistik.StatistikViewModel
 import kotlinx.coroutines.delay
+import java.time.LocalDate
 
 // ==========================================
 // 2. PALET WARNA TEMA (DESIGN TOKENS)
@@ -116,27 +122,41 @@ private data class Catatan(val id: Int, val teks: String)
 fun StatistikScreen(
     modifier: Modifier = Modifier,
     userName: String = "Sobat Fokus",
-    jamFokus: Double = 12.8,
-    langkahTuntas: Int = 5,
-    hariKonsisten: Int = 5,
+    jamFokus: Double = 0.0,
+    weeklyTotalMinutes: Int? = 0,
+    todayIndex: Int = 6,
+    langkahTuntas: Int = 0,
+    hariKonsisten: Int = 0,
     menitMingguan: List<Int>? = null,
     catatanEksternal: List<DistractionNote>? = null,
+    weekRangeLabel: String = "",
+    selectedDateIso: String = "",
+    todayDateIso: String = "",
+    minDateIso: String = "",
+    isViewingCurrentWeek: Boolean = true,
+    canShiftPrevWeek: Boolean = false,
+    canShiftNextWeek: Boolean = false,
+    onShiftWeek: (Long) -> Unit = {},
+    onDatePicked: (LocalDate) -> Unit = {},
+    onJumpToCurrentWeek: () -> Unit = {},
     onOpenLogin: () -> Unit = {},
+    onOpenFaq: () -> Unit = {},
     onConvertNoteToTask: (String, String) -> Unit = { _, _ -> },
     onDeleteNote: (String) -> Unit = {},
     onSimpanTugas: (String, String) -> Unit = { _, _ -> }
 ) {
-    // State dan Data Statistik Harian (real jika disuplai ViewModel, fallback untuk Preview)
+    // State dan Data Statistik Harian (selalu mulai kosong jika belum disuplai ViewModel)
     val hari = listOf("Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min")
     val hariPenuh = listOf("Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu")
-    val menit = menitMingguan?.takeIf { it.size == 7 } ?: listOf(120, 95, 135, 165, 110, 60, 85)
+    val menit = menitMingguan?.takeIf { it.size == 7 } ?: List(7) { 0 }
 
-    var terpilih by remember { mutableStateOf(6) } // Menyimpan hari grafik yang diklik
+    var terpilih by remember(todayIndex, selectedDateIso) { mutableStateOf(todayIndex.coerceIn(0, 6)) } // Default hari terpilih
     var idCatatanAktif by remember { mutableStateOf<String?>(null) } // Status expand catatan
     var kuadranPilihan by remember { mutableStateOf("Q4") } // Pilihan kuadran Eisenhower
 
     var showNotif by remember { mutableStateOf(false) } // Status tampil pop-up notifikasi
     var savedTaskText by remember { mutableStateOf("") }
+    var showDatePicker by remember { mutableStateOf(false) }
 
     // Efek Samping (Side Effect): Otomatis menutup notifikasi setelah 3.5 detik
     LaunchedEffect(showNotif) {
@@ -146,14 +166,8 @@ fun StatistikScreen(
         }
     }
 
-    // State List catatan agar bisa bertambah/terhapus secara real-time
-    val catatan = remember {
-        mutableStateListOf(
-            Catatan(1, "Beli galon air mineral & cemilan di minimarket depan"),
-            Catatan(2, "Balas chat dosen pembimbing soal jadwal bimbingan offline besok"),
-            Catatan(3, "Cek diskon sepatu lari di e-commerce mumpung ada promo")
-        )
-    }
+    // State List catatan (kosong bila tidak ada daftar eksternal)
+    val catatan = remember { mutableStateListOf<Catatan>() }
 
     // Animasi denyut/napas pelan pada ikon api streak
     val flicker by rememberInfiniteTransition(label = "flameStat").animateFloat(
@@ -178,7 +192,7 @@ fun StatistikScreen(
                 userName = userName,
                 streakDays = hariKonsisten,
                 onAvatarClick = onOpenLogin,
-                onCompassClick = onOpenLogin
+                onCompassClick = onOpenFaq
             )
 
             Column(
@@ -211,14 +225,15 @@ fun StatistikScreen(
                     .height(IntrinsicSize.Min),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                val showMinutesOnly = weeklyTotalMinutes != null && weeklyTotalMinutes < 60
                 KartuStat(
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                     ikon = Icons.Outlined.Schedule,
                     warnaIkon = KuningTeks,
                     warnaLatar = Color(0xFFFFF1B8),
-                    angka = jamFokus.toString(),
-                    satuan = "Jam",
-                    label = "FOKUS MINGGU INI"
+                    angka = if (showMinutesOnly) weeklyTotalMinutes.toString() else jamFokus.toString(),
+                    satuan = if (showMinutesOnly) "Menit" else "Jam",
+                    label = if (isViewingCurrentWeek) "FOKUS MINGGU INI" else "FOKUS PERIODE INI"
                 )
                 KartuStat(
                     modifier = Modifier.weight(1f).fillMaxHeight(),
@@ -255,7 +270,7 @@ fun StatistikScreen(
                     )
                     Spacer(Modifier.width(12.dp))
                     Text(
-                        text = "Grafik Jam Fokus Minggu Ini",
+                        text = if (isViewingCurrentWeek) "Grafik Jam Fokus Minggu Ini" else "Grafik Jam Fokus",
                         modifier = Modifier.weight(1f),
                         fontSize = 16.sp,
                         lineHeight = 22.sp,
@@ -263,23 +278,157 @@ fun StatistikScreen(
                         color = TextDark
                     )
                     Spacer(Modifier.width(8.dp))
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            text = "Rata-rata: ${menit.average().toInt()} mnt/hari",
+                            fontSize = 11.5.sp,
+                            lineHeight = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TextGray
+                        )
+                        Text(
+                            text = "${hariPenuh[terpilih]}: ${menit[terpilih]} mnt",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = KuningTeks
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+
+                // Kontrol navigasi minggu, bulan, & tahun (sama seperti kalender Hari Ini)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        color = Krem,
+                        shape = RoundedCornerShape(50),
+                        border = BorderStroke(1.dp, Garis),
+                        modifier = Modifier.bounceClick(pressedScale = 0.95f) {
+                            showDatePicker = true
+                        }
+                    ) {
+                        Text(
+                            text = "${weekRangeLabel.ifBlank { "Pilih Minggu" }} ▾",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TextDark,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                        )
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (!isViewingCurrentWeek) {
+                            Surface(
+                                color = Custard,
+                                shape = RoundedCornerShape(50),
+                                border = BorderStroke(1.dp, YellowBorder),
+                                modifier = Modifier.bounceClick(pressedScale = 0.94f) {
+                                    onJumpToCurrentWeek()
+                                }
+                            ) {
+                                Text(
+                                    text = "Minggu Ini",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextDark,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+
+                        Surface(
+                            color = Krem,
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, Garis),
+                            modifier = Modifier
+                                .size(28.dp)
+                                .alpha(if (canShiftPrevWeek) 1f else 0.35f)
+                                .then(
+                                    if (canShiftPrevWeek) {
+                                        Modifier.bounceClick(pressedScale = 0.9f) { onShiftWeek(-1L) }
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = "‹",
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextDark
+                                )
+                            }
+                        }
+
+                        Surface(
+                            color = Krem,
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, Garis),
+                            modifier = Modifier
+                                .size(28.dp)
+                                .alpha(if (canShiftNextWeek) 1f else 0.35f)
+                                .then(
+                                    if (canShiftNextWeek) {
+                                        Modifier.bounceClick(pressedScale = 0.9f) { onShiftWeek(1L) }
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = "›",
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextDark
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(20.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .background(
+                                color = if (isViewingCurrentWeek) KuningTeks else TextGray.copy(alpha = 0.5f),
+                                shape = CircleShape
+                            )
+                    )
                     Text(
-                        text = "Rata-rata: ${menit.average().toInt()} mnt/hari",
-                        modifier = Modifier.width(88.dp),
-                        fontSize = 12.sp,
-                        lineHeight = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = TextGray
+                        text = if (isViewingCurrentWeek) {
+                            "Minggu Ini • ${weekRangeLabel.ifBlank { "Berjalan" }}"
+                        } else {
+                            "Riwayat • ${weekRangeLabel.ifBlank { "Minggu Terpilih" }}"
+                        },
+                        fontSize = 11.5.sp,
+                        fontWeight = if (isViewingCurrentWeek) FontWeight.Bold else FontWeight.SemiBold,
+                        color = if (isViewingCurrentWeek) TextDark else TextGray
                     )
                 }
 
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(14.dp))
 
                 // Memanggil Komponen Grafik Batang Interaktif
                 GrafikBatang(
                     hari = hari,
                     menit = menit,
                     terpilih = terpilih,
+                    todayBarIndex = if (isViewingCurrentWeek) todayIndex.coerceIn(0, 6) else -1,
                     onPilih = { terpilih = it }
                 )
 
@@ -304,12 +453,28 @@ fun StatistikScreen(
                         modifier = Modifier.size(24.dp)
                     )
                     Spacer(Modifier.width(14.dp))
-                    Text(
-                        text = if (maks == 0) {
-                            "Belum ada sesi fokus minggu ini. Mulai sesi pertamamu di tab Fokus!"
-                        } else {
-                            buildAnnotatedString {
-                                append("Hari paling produktifmu minggu ini adalah ")
+                    if (maks == 0) {
+                        Text(
+                            text = if (isViewingCurrentWeek) {
+                                "Belum ada sesi fokus minggu ini. Mulai sesi pertamamu di tab Fokus!"
+                            } else {
+                                "Belum ada sesi fokus pada ${weekRangeLabel.ifBlank { "minggu tersebut" }}."
+                            },
+                            fontSize = 13.5.sp,
+                            lineHeight = 20.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = TextDark
+                        )
+                    } else {
+                        Text(
+                            text = buildAnnotatedString {
+                                append(
+                                    if (isViewingCurrentWeek) {
+                                        "Hari paling produktifmu minggu ini adalah "
+                                    } else {
+                                        "Hari paling produktif pada ${weekRangeLabel.ifBlank { "minggu tersebut" }} adalah "
+                                    }
+                                )
                                 withStyle(SpanStyle(color = KuningTeks, fontWeight = FontWeight.ExtraBold)) {
                                     append(hariPenuh[idxMaks])
                                 }
@@ -318,13 +483,13 @@ fun StatistikScreen(
                                     append("$maks menit")
                                 }
                                 append(" fokus. Pertahankan ritmenya, Cuy!")
-                            }.toString()
-                        },
-                        fontSize = 13.5.sp,
-                        lineHeight = 20.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = TextDark
-                    )
+                            },
+                            fontSize = 13.5.sp,
+                            lineHeight = 20.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = TextDark
+                        )
+                    }
                 }
             }
 
@@ -490,6 +655,17 @@ fun StatistikScreen(
             }
         }
     }
+
+    if (showDatePicker) {
+        BoundedDatePickerDialog(
+            selectedDateIso = selectedDateIso,
+            todayDateIso = todayDateIso,
+            minDateIso = minDateIso,
+            maxDateIso = todayDateIso,
+            onDismissRequest = { showDatePicker = false },
+            onDatePicked = onDatePicked
+        )
+    }
 }
 
 // ==========================================
@@ -581,6 +757,7 @@ private fun GrafikBatang(
     hari: List<String>,
     menit: List<Int>,
     terpilih: Int,
+    todayBarIndex: Int = -1,
     onPilih: (Int) -> Unit
 ) {
     val tinggiMaks = 110.dp
@@ -590,7 +767,7 @@ private fun GrafikBatang(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(tinggiMaks + 28.dp),
+                .heightIn(min = tinggiMaks + 34.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.Bottom
         ) {
@@ -637,19 +814,33 @@ private fun GrafikBatang(
         ) {
             hari.forEachIndexed { i, nama ->
                 val dipilih = i == terpilih
-                Text(
-                    text = nama,
+                val isTodayBar = i == todayBarIndex
+                Column(
                     modifier = Modifier
                         .weight(1f)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
                         ) { onPilih(i) },
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    fontSize = 13.sp,
-                    fontWeight = if (dipilih) FontWeight.ExtraBold else FontWeight.Normal,
-                    color = if (dipilih) TextDark else TextGray
-                )
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = nama,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        fontSize = 13.sp,
+                        fontWeight = if (dipilih) FontWeight.ExtraBold else FontWeight.Normal,
+                        color = if (dipilih) TextDark else TextGray
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .background(
+                                color = if (isTodayBar) KuningTeks else Color.Transparent,
+                                shape = CircleShape
+                            )
+                    )
+                }
             }
         }
     }
@@ -794,30 +985,37 @@ private fun ItemCatatanPikiran(
 @Composable
 fun StatistikContent(
     modifier: Modifier = Modifier,
+    onOpenProfile: () -> Unit = {},
+    onOpenFaq: () -> Unit = {},
     viewModel: StatistikViewModel = viewModel(factory = StatistikViewModel.Factory)
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    var showLoginSheet by remember { mutableStateOf(false) }
+    com.example.fokus_cuy.core.designsystem.component.SyncDateOnResumeEffect(onSync = viewModel::syncCurrentDate)
+    LaunchedEffect(Unit) { viewModel.syncCurrentDate() }
 
     StatistikScreen(
         modifier = modifier,
         userName = uiState.userName,
         jamFokus = uiState.totalFocusHours,
+        weeklyTotalMinutes = uiState.weeklyTotalMinutes,
+        todayIndex = uiState.todayIndex,
         langkahTuntas = uiState.completedStepsCount,
         hariKonsisten = uiState.streakDays,
         menitMingguan = uiState.weeklyMinutes,
         catatanEksternal = uiState.parkedNotes,
-        onOpenLogin = { showLoginSheet = true },
+        weekRangeLabel = uiState.weekRangeLabel,
+        selectedDateIso = uiState.selectedDate,
+        todayDateIso = uiState.todayDate,
+        minDateIso = uiState.minDate,
+        isViewingCurrentWeek = uiState.isViewingCurrentWeek,
+        canShiftPrevWeek = uiState.canShiftPrevWeek,
+        canShiftNextWeek = uiState.canShiftNextWeek,
+        onShiftWeek = viewModel::shiftWeek,
+        onDatePicked = viewModel::selectDate,
+        onJumpToCurrentWeek = viewModel::jumpToCurrentWeek,
+        onOpenLogin = onOpenProfile,
+        onOpenFaq = onOpenFaq,
         onConvertNoteToTask = viewModel::convertNoteToTask,
         onDeleteNote = viewModel::resolveNote
     )
-
-    if (showLoginSheet) {
-        LoginBottomSheet(
-            currentUser = uiState.currentUser,
-            onDismissRequest = { showLoginSheet = false },
-            onLoginSuccess = viewModel::loginStudent,
-            onLogout = viewModel::logoutToGuest
-        )
-    }
 }

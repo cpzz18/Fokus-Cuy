@@ -16,6 +16,7 @@ import com.example.fokus_cuy.domain.repository.FocusSessionRepository
 import com.example.fokus_cuy.domain.repository.TaskRepository
 import com.example.fokus_cuy.domain.repository.UserRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -34,6 +35,15 @@ data class StatistikUiState(
     val userName: String = "Sobat Fokus",
     val currentUser: User? = null,
     val totalFocusHours: Double = 0.0,
+    val weeklyTotalMinutes: Int = 0,
+    val todayIndex: Int = 0,
+    val selectedDate: String = "",
+    val todayDate: String = "",
+    val minDate: String = "",
+    val weekRangeLabel: String = "",
+    val isViewingCurrentWeek: Boolean = true,
+    val canShiftPrevWeek: Boolean = false,
+    val canShiftNextWeek: Boolean = false,
     val completedStepsCount: Int = 0,
     val streakDays: Int = 0,
     val weeklyMinutes: List<Int> = listOf(0, 0, 0, 0, 0, 0, 0),
@@ -50,26 +60,115 @@ class StatistikViewModel(
 ) : ViewModel() {
 
     private val today: LocalDate get() = LocalDate.now(clock)
-    private val mondayOfWeek: LocalDate get() = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-    private val sundayOfWeek: LocalDate get() = mondayOfWeek.plusDays(6)
+    private val currentTodayFlow = MutableStateFlow(today)
+    private val selectedAnchorDateFlow = MutableStateFlow(today)
+
+    @Volatile
+    private var minNavigableDate: LocalDate = today.withDayOfMonth(1)
+
+    fun syncCurrentDate() {
+        val latest = LocalDate.now(clock)
+        val previous = currentTodayFlow.value
+        if (previous != latest) {
+            currentTodayFlow.value = latest
+            if (selectedAnchorDateFlow.value == previous || selectedAnchorDateFlow.value.isAfter(latest)) {
+                selectedAnchorDateFlow.value = latest
+            }
+        }
+    }
+
+    fun shiftWeek(deltaWeeks: Long) {
+        val curToday = currentTodayFlow.value
+        val currentWeekMonday = curToday.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val current = selectedAnchorDateFlow.value
+        val viewingMonday = current.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        if (deltaWeeks < 0L) {
+            if (!viewingMonday.isAfter(minNavigableDate)) return
+            val target = current.plusWeeks(deltaWeeks)
+            selectedAnchorDateFlow.value = if (target.isBefore(minNavigableDate)) minNavigableDate else target
+        } else if (deltaWeeks > 0L) {
+            if (!viewingMonday.isBefore(currentWeekMonday)) return
+            val target = current.plusWeeks(deltaWeeks)
+            selectedAnchorDateFlow.value = if (target.isAfter(curToday)) curToday else target
+        }
+    }
+
+    fun selectDate(date: LocalDate) {
+        val curToday = currentTodayFlow.value
+        selectedAnchorDateFlow.value = when {
+            date.isBefore(minNavigableDate) -> minNavigableDate
+            date.isAfter(curToday) -> curToday
+            else -> date
+        }
+    }
+
+    fun jumpToCurrentWeek() {
+        syncCurrentDate()
+        selectedAnchorDateFlow.value = maxOf(currentTodayFlow.value, minNavigableDate)
+    }
+
+    private fun computeMinDate(user: User?, curToday: LocalDate): LocalDate {
+        val createdMillis = user?.createdAt ?: clock.millis()
+        val joinedMonthStart = Instant.ofEpochMilli(createdMillis)
+            .atZone(clock.zone)
+            .toLocalDate()
+            .withDayOfMonth(1)
+        val todayMonthStart = curToday.withDayOfMonth(1)
+        return minOf(joinedMonthStart, todayMonthStart)
+    }
+
+    private fun formatShortMonth(monthValue: Int): String = when (monthValue) {
+        1 -> "Jan"
+        2 -> "Feb"
+        3 -> "Mar"
+        4 -> "Apr"
+        5 -> "Mei"
+        6 -> "Jun"
+        7 -> "Jul"
+        8 -> "Agu"
+        9 -> "Sep"
+        10 -> "Okt"
+        11 -> "Nov"
+        12 -> "Des"
+        else -> ""
+    }
+
+    private fun formatWeekRangeLabel(monday: LocalDate, sunday: LocalDate): String {
+        val startMonth = formatShortMonth(monday.monthValue)
+        val endMonth = formatShortMonth(sunday.monthValue)
+        return when {
+            monday.year != sunday.year ->
+                "${monday.dayOfMonth} $startMonth ${monday.year}–${sunday.dayOfMonth} $endMonth ${sunday.year}"
+            monday.monthValue != sunday.monthValue ->
+                "${monday.dayOfMonth} $startMonth–${sunday.dayOfMonth} $endMonth ${sunday.year}"
+            else ->
+                "${monday.dayOfMonth}–${sunday.dayOfMonth} $endMonth ${sunday.year}"
+        }
+    }
 
     private val userFlow = userRepository.observeCurrentUser()
     private val userIdFlow = userFlow
         .map { it?.id ?: "user_guest_local" }
         .distinctUntilChanged()
 
-    private val totalMinutesFlow = userIdFlow.flatMapLatest { uid ->
-        focusSessionRepository.observeTotalFocusMinutes(uid)
+    private val weeklySessionsFlow = combine(
+        userIdFlow,
+        selectedAnchorDateFlow,
+        currentTodayFlow
+    ) { uid, anchor, curToday ->
+        val clampedAnchor = if (anchor.isAfter(curToday)) curToday else anchor
+        val monday = clampedAnchor.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val sunday = monday.plusDays(6)
+        Triple(uid, monday, sunday)
+    }.distinctUntilChanged().flatMapLatest { (uid, monday, sunday) ->
+        focusSessionRepository.observeCompletedSessionsInRange(uid, monday, sunday)
     }
 
-    private val weeklySessionsFlow = userIdFlow.flatMapLatest { uid ->
-        focusSessionRepository.observeCompletedSessionsInRange(uid, mondayOfWeek, sundayOfWeek)
-    }
-
-    private val streakFlow = userIdFlow.flatMapLatest { uid ->
-        focusSessionRepository.observeFocusDays(uid).map { days ->
-            StreakCalculator.calculate(days, today)
-        }
+    private val streakFlow = combine(
+        userIdFlow.flatMapLatest { uid -> focusSessionRepository.observeFocusDays(uid) },
+        currentTodayFlow
+    ) { days, curToday ->
+        StreakCalculator.calculate(days, curToday)
     }
 
     private val tasksFlow = userIdFlow.flatMapLatest { uid ->
@@ -80,13 +179,40 @@ class StatistikViewModel(
         distractionRepository.observeActiveNotes(uid)
     }
 
+    private val summaryMetaFlow = combine(
+        streakFlow,
+        currentTodayFlow,
+        selectedAnchorDateFlow
+    ) { streak, curToday, anchor ->
+        Triple(streak, curToday, anchor)
+    }
+
     val uiState: StateFlow<StatistikUiState> = combine(
         userFlow,
         weeklySessionsFlow,
-        streakFlow,
+        summaryMetaFlow,
         tasksFlow,
         notesFlow
-    ) { user, weeklySessions, streak, tasks, notes ->
+    ) { user, weeklySessions, summaryMeta, tasks, notes ->
+        val (streak, curToday, rawAnchor) = summaryMeta
+        val minDate = computeMinDate(user, curToday)
+        minNavigableDate = minDate
+
+        val effectiveAnchor = when {
+            rawAnchor.isBefore(minDate) -> maxOf(curToday, minDate).also {
+                if (selectedAnchorDateFlow.value != it) selectedAnchorDateFlow.value = it
+            }
+            rawAnchor.isAfter(curToday) -> curToday.also {
+                if (selectedAnchorDateFlow.value != it) selectedAnchorDateFlow.value = it
+            }
+            else -> rawAnchor
+        }
+
+        val viewingMonday = effectiveAnchor.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val viewingSunday = viewingMonday.plusDays(6)
+        val currentWeekMonday = curToday.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val isViewingCurrentWeek = (viewingMonday == currentWeekMonday)
+
         val minutesPerDay = IntArray(7)
         val zone = clock.zone
         for (session in weeklySessions) {
@@ -109,11 +235,26 @@ class StatistikViewModel(
 
         val weeklyTotalMinutes = minutesPerDay.sum()
         val hoursRounded = ((weeklyTotalMinutes / 60.0) * 10.0).toInt() / 10.0
+        val defaultSelectedDayIndex = if (isViewingCurrentWeek) {
+            (curToday.dayOfWeek.value - 1).coerceIn(0, 6)
+        } else {
+            val maxMin = minutesPerDay.max()
+            if (maxMin > 0) minutesPerDay.indexOf(maxMin) else 0
+        }
 
         StatistikUiState(
             userName = user?.name ?: "Sobat Fokus",
             currentUser = user,
             totalFocusHours = hoursRounded,
+            weeklyTotalMinutes = weeklyTotalMinutes,
+            todayIndex = defaultSelectedDayIndex,
+            selectedDate = effectiveAnchor.toString(),
+            todayDate = curToday.toString(),
+            minDate = minDate.toString(),
+            weekRangeLabel = formatWeekRangeLabel(viewingMonday, viewingSunday),
+            isViewingCurrentWeek = isViewingCurrentWeek,
+            canShiftPrevWeek = viewingMonday.isAfter(minDate),
+            canShiftNextWeek = viewingMonday.isBefore(currentWeekMonday),
             completedStepsCount = completedSteps,
             streakDays = streak,
             weeklyMinutes = minutesPerDay.toList(),
@@ -150,38 +291,21 @@ class StatistikViewModel(
         provider: AuthProvider,
         avatarUrl: String? = null
     ) {
-        val cleanName = name.trim()
-        if (cleanName.isEmpty()) return
+        if (name.trim().isEmpty()) return
         viewModelScope.launch {
-            val current = userRepository.ensureLocalGuestUser()
-            val now = clock.millis()
-            userRepository.upsertUser(
-                current.copy(
-                    name = cleanName.take(100),
-                    email = email.trim().ifBlank { null },
-                    campus = campus.trim().ifBlank { null },
-                    avatarUrl = avatarUrl ?: current.avatarUrl,
-                    authProvider = provider,
-                    lastLoginAt = now,
-                    updatedAt = now
-                )
+            userRepository.signInStudent(
+                name = name,
+                email = email,
+                campus = campus,
+                provider = provider,
+                avatarUrl = avatarUrl
             )
         }
     }
 
     fun logoutToGuest() {
         viewModelScope.launch {
-            val current = userRepository.ensureLocalGuestUser()
-            val now = clock.millis()
-            userRepository.upsertUser(
-                current.copy(
-                    name = "Sobat Fokus",
-                    email = null,
-                    campus = null,
-                    authProvider = AuthProvider.GUEST,
-                    updatedAt = now
-                )
-            )
+            userRepository.switchToGuest()
         }
     }
 

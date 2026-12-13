@@ -24,6 +24,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import java.time.LocalDate
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.fokus_cuy.core.designsystem.component.PillBadge
@@ -48,8 +50,10 @@ import com.example.fokus_cuy.core.designsystem.theme.Vanilla
 import com.example.fokus_cuy.core.designsystem.theme.WarmBorder
 import com.example.fokus_cuy.FokusContent
 import com.example.fokus_cuy.StatistikContent
+import com.example.fokus_cuy.core.designsystem.component.FaqBottomSheet
+import com.example.fokus_cuy.core.designsystem.component.SyncDateOnResumeEffect
+import com.example.fokus_cuy.feature.auth.AccountProfileBottomSheet
 import com.example.fokus_cuy.feature.auth.LoginBottomSheet
-import com.example.fokus_cuy.feature.home.component.AddTaskBottomSheet
 import com.example.fokus_cuy.feature.home.component.BottomNavBar
 import com.example.fokus_cuy.feature.home.component.DopamineQuoteCard
 import com.example.fokus_cuy.feature.home.component.FocusProgressCard
@@ -58,7 +62,9 @@ import com.example.fokus_cuy.feature.home.component.MainTaskCard
 import com.example.fokus_cuy.feature.home.component.NewTaskFab
 import com.example.fokus_cuy.feature.home.component.WeekCalendarCard
 import com.example.fokus_cuy.navigation.AppDestination
+import com.example.fokus_cuy.ui.matriks.ImportPdfBottomSheet
 import com.example.fokus_cuy.ui.matriks.MatriksScreen
+import com.example.fokus_cuy.ui.matriks.toDomainQuadrant
 
 @Composable
 fun HomeScreen(
@@ -68,7 +74,18 @@ fun HomeScreen(
     val uiState by viewModel.uiState.collectAsState()
     var currentDestination by remember { mutableStateOf(AppDestination.TODAY) }
     var showAddTaskSheet by remember { mutableStateOf(false) }
+    var showProfileSheet by remember { mutableStateOf(false) }
     var showLoginSheet by remember { mutableStateOf(false) }
+    var showFaqSheet by remember { mutableStateOf(false) }
+    var preferredFocusTaskId by remember { mutableStateOf<String?>(null) }
+
+    SyncDateOnResumeEffect(onSync = viewModel::syncCurrentDateTime)
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(60_000L)
+            viewModel.syncCurrentDateTime()
+        }
+    }
 
     Scaffold(
         modifier = modifier,
@@ -98,21 +115,39 @@ fun HomeScreen(
                 AppDestination.TODAY -> TodayContent(
                     uiState = uiState,
                     onDaySelected = viewModel::selectDay,
+                    onShiftWeek = viewModel::shiftWeek,
+                    onDatePicked = viewModel::selectDate,
+                    onJumpToToday = viewModel::jumpToToday,
                     onNextQuote = viewModel::nextQuote,
                     onToggleMainTask = viewModel::toggleMainTask,
                     onAddTaskClick = { showAddTaskSheet = true },
-                    onStartFocus = { currentDestination = AppDestination.FOCUS },
-                    onOpenLogin = { showLoginSheet = true },
+                    onStartFocus = {
+                        preferredFocusTaskId = uiState.mainTaskId
+                        currentDestination = AppDestination.FOCUS
+                    },
+                    onOpenLogin = { showProfileSheet = true },
+                    onOpenFaq = { showFaqSheet = true },
                     modifier = Modifier.padding(innerPadding)
                 )
                 AppDestination.MATRIX -> MatriksScreen(
+                    onStartFocusTask = { task ->
+                        preferredFocusTaskId = task.id
+                        currentDestination = AppDestination.FOCUS
+                    },
+                    onOpenProfile = { showProfileSheet = true },
+                    onOpenFaq = { showFaqSheet = true },
                     modifier = Modifier.padding(innerPadding)
                 )
                 AppDestination.FOCUS -> FokusContent(
+                    preferredTaskId = preferredFocusTaskId,
                     onNavigateToStats = { currentDestination = AppDestination.STATS },
+                    onOpenProfile = { showProfileSheet = true },
+                    onOpenFaq = { showFaqSheet = true },
                     modifier = Modifier.padding(innerPadding)
                 )
                 AppDestination.STATS -> StatistikContent(
+                    onOpenProfile = { showProfileSheet = true },
+                    onOpenFaq = { showFaqSheet = true },
                     modifier = Modifier.padding(innerPadding)
                 )
             }
@@ -120,9 +155,28 @@ fun HomeScreen(
     }
 
     if (showAddTaskSheet) {
-        AddTaskBottomSheet(
+        ImportPdfBottomSheet(
             onDismissRequest = { showAddTaskSheet = false },
-            onSaveTask = viewModel::createTask
+            onSaveTask = { title, quadrant, subtasks, source ->
+                viewModel.createTask(
+                    title = title,
+                    quadrant = quadrant.toDomainQuadrant(),
+                    subtasks = subtasks,
+                    source = source
+                )
+                showAddTaskSheet = false
+            }
+        )
+    }
+
+    if (showProfileSheet) {
+        AccountProfileBottomSheet(
+            currentUser = uiState.currentUser,
+            streakDays = uiState.streakDays,
+            weeklyFocusMinutes = uiState.weeklyFocusMinutes,
+            onDismissRequest = { showProfileSheet = false },
+            onOpenLogin = { showLoginSheet = true },
+            onLogout = viewModel::logoutToGuest
         )
     }
 
@@ -134,6 +188,12 @@ fun HomeScreen(
             onLogout = viewModel::logoutToGuest
         )
     }
+
+    if (showFaqSheet) {
+        FaqBottomSheet(
+            onDismissRequest = { showFaqSheet = false }
+        )
+    }
 }
 
 @Composable
@@ -142,9 +202,13 @@ fun TodayContent(
     onDaySelected: (Int) -> Unit,
     onNextQuote: () -> Unit,
     onToggleMainTask: () -> Unit,
+    onShiftWeek: (Long) -> Unit = {},
+    onDatePicked: (LocalDate) -> Unit = {},
+    onJumpToToday: () -> Unit = {},
     onAddTaskClick: () -> Unit = {},
     onStartFocus: () -> Unit = {},
     onOpenLogin: () -> Unit = {},
+    onOpenFaq: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -158,7 +222,7 @@ fun TodayContent(
             streakDays = uiState.streakDays,
             userName = uiState.userName,
             onAvatarClick = onOpenLogin,
-            onCompassClick = onOpenLogin
+            onCompassClick = onOpenFaq
         )
 
         HorizontalDivider(
@@ -178,7 +242,17 @@ fun TodayContent(
             WeekCalendarCard(
                 weekDays = uiState.weekDays,
                 selectedDayIndex = uiState.selectedDayIndex,
-                onDaySelected = onDaySelected
+                onDaySelected = onDaySelected,
+                monthYearLabel = uiState.selectedMonthYearLabel,
+                selectedDateIso = uiState.selectedDate,
+                todayDateIso = uiState.todayDate,
+                dateStatusLabel = uiState.selectedDateStatusLabel,
+                minDateIso = uiState.minDate,
+                canShiftPrevWeek = uiState.canShiftPrevWeek,
+                isViewingToday = uiState.isViewingToday,
+                onShiftWeek = onShiftWeek,
+                onDatePicked = onDatePicked,
+                onJumpToToday = onJumpToToday
             )
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -192,12 +266,18 @@ fun TodayContent(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // 4. Progres Fokus Hari Ini (Momentum Bar Adaptif)
+            // 4. Progres Fokus (Momentum Bar Adaptif)
+            val progressTitle = if (uiState.isViewingToday) {
+                "Progres Fokus Hari Ini"
+            } else {
+                "Progres ${uiState.selectedDateShortLabel}"
+            }
             FocusProgressCard(
                 progressValue = uiState.progress,
                 completedSteps = uiState.completedSteps,
                 totalSteps = uiState.totalSteps,
-                motivationText = uiState.progressMotivationText
+                motivationText = uiState.progressMotivationText,
+                title = progressTitle
             )
 
             Spacer(modifier = Modifier.height(22.dp))
@@ -212,7 +292,11 @@ fun TodayContent(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "Fokus Utama Hari Ini",
+                        text = if (uiState.isViewingToday) {
+                            "Fokus Utama Hari Ini"
+                        } else {
+                            "Fokus Utama ${uiState.selectedDateShortLabel}"
+                        },
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = Espresso,
@@ -226,20 +310,6 @@ fun TodayContent(
                         textColor = Q1Accent
                     )
                 }
-
-                Text(
-                    text = "+ Tambah",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Marigold,
-                    letterSpacing = 0.1.sp,
-                    modifier = Modifier
-                        .offset(x = 8.dp)
-                        .bounceClick(pressedScale = 0.92f, shape = RoundedCornerShape(50)) {
-                            onAddTaskClick()
-                        }
-                        .padding(horizontal = 8.dp, vertical = 6.dp)
-                )
             }
 
             Spacer(modifier = Modifier.height(12.dp))

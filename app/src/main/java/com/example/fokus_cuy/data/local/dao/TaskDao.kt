@@ -54,7 +54,7 @@ interface TaskDao {
     @Query("SELECT * FROM tasks WHERE id = :taskId AND deleted_at IS NULL LIMIT 1")
     suspend fun getTaskById(taskId: String): TaskWithSubtasks?
 
-    @Query("SELECT EXISTS(SELECT 1 FROM tasks WHERE user_id = :userId LIMIT 1)")
+    @Query("SELECT EXISTS(SELECT 1 FROM tasks WHERE user_id = :userId AND deleted_at IS NULL LIMIT 1)")
     suspend fun hasAnyTask(userId: String): Boolean
 
     @Upsert

@@ -314,18 +314,14 @@ private fun FkEmoji(e: String, sizeSp: Int = 16) {
 fun FokusScreen(
     modifier: Modifier = Modifier,
     userName: String = "Sobat Fokus",
-    userEmail: String? = null,
-    userCampus: String? = null,
-    streakDays: Int = 5,
-    groups: List<FokusTaskGroup> = sampleTaskGroups,
-    initialSelectedId: Int = 3,
+    streakDays: Int = 0,
+    groups: List<FokusTaskGroup> = emptyList(),
+    initialSelectedId: Int = 0,
     onParkThoughtClick: () -> Unit = {},
     onSubTaskDone: (Int) -> Unit = {},
     onOpenStatistics: () -> Unit = {},
-    onTestFlow: (Int) -> Unit = {},
-    onOpenLogin: () -> Unit = {},
-    onSwitchAccount: () -> Unit = {},
-    onLogout: () -> Unit = {},
+    onOpenProfile: () -> Unit = {},
+    onOpenFaq: () -> Unit = {},
     onSaveParkedThought: (String) -> Unit = {},
     onSessionCompleted: (mode: FokusMode, durationSec: Int, selectedStepId: Int, markDone: Boolean) -> Unit = { _, _, _, _ -> }
 ) {
@@ -344,9 +340,7 @@ fun FokusScreen(
     var selectedId by remember { mutableIntStateOf(initialSelectedId) }
     val doneIds: SnapshotStateList<Int> = remember { mutableStateListOf() }
 
-    // State untuk membuka/menutup dialog profil, panduan, dan sesi selesai.
-    var showProfile by remember { mutableStateOf(false) }
-    var showGuide by remember { mutableStateOf(false) }
+    // State untuk membuka/menutup dialog sesi selesai.
     var showComplete by remember { mutableStateOf(false) }
     var markDone by remember { mutableStateOf(true) }
     var showToast by remember { mutableStateOf(false) }
@@ -360,6 +354,10 @@ fun FokusScreen(
     // selectedStep mengambil sub-tugas yang ID-nya sama dengan selectedId.
     val allSteps = remember(groups) { groups.flatMap { it.steps } }
     val selectedStep = allSteps.firstOrNull { it.id == selectedId }
+
+    LaunchedEffect(initialSelectedId) {
+        selectedId = initialSelectedId
+    }
 
     LaunchedEffect(allSteps) {
         if (selectedStep == null && allSteps.isNotEmpty()) {
@@ -427,8 +425,8 @@ fun FokusScreen(
             FokusTopBar(
                 userName = userName,
                 streakDays = streakDays,
-                onAvatarClick = { showProfile = true },
-                onCompassClick = { showGuide = true },
+                onAvatarClick = onOpenProfile,
+                onCompassClick = onOpenFaq,
                 onSpeakerClick = { soundOn = !soundOn },
                 soundEnabled = soundOn
             )
@@ -456,7 +454,8 @@ fun FokusScreen(
                 groups = groups,
                 selectedId = selectedId,
                 doneIds = doneIds,
-                selectedTitle = selectedStep?.title ?: "Pilih langkah kerja",
+                selectedTitle = selectedStep?.title
+                    ?: if (groups.isEmpty()) "Belum ada tugas aktif" else "Pilih langkah kerja",
                 expanded = pickerOpen,
                 onToggle = { pickerOpen = !pickerOpen },
                 onDismiss = { pickerOpen = false },
@@ -565,36 +564,6 @@ fun FokusScreen(
                     showToast = true
                 }
                 showParkThoughtDialog = false
-            }
-        )
-    }
-    if (showProfile) {
-        FkProfileDialog(
-            userName = userName,
-            userEmail = userEmail,
-            userCampus = userCampus,
-            streakDays = streakDays,
-            onDismiss = { showProfile = false },
-            onSwitchAccount = {
-                showProfile = false
-                onSwitchAccount()
-            },
-            onLogout = {
-                showProfile = false
-                onLogout()
-            }
-        )
-    }
-    if (showGuide) {
-        FkGuideDialog(
-            onDismiss = { showGuide = false },
-            onOpenLogin = {
-                showGuide = false
-                onOpenLogin()
-            },
-            onTestFlow = { n ->
-                showGuide = false
-                onTestFlow(n)
             }
         )
     }
@@ -775,42 +744,52 @@ private fun FkTaskPicker(
                             fontSize = 10.sp, fontWeight = FontWeight.Bold,
                             color = FkMuted, letterSpacing = 0.6.sp
                         )
-                        groups.forEachIndexed { gi, group ->
-                            if (gi > 0) {
+                        if (groups.isEmpty()) {
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                "Belum ada tugas aktif. Tambahkan tugas dulu di tab Hari Ini untuk mulai fokus.",
+                                fontSize = 11.5.sp,
+                                color = FkMuted,
+                                lineHeight = 16.sp
+                            )
+                        } else {
+                            groups.forEachIndexed { gi, group ->
+                                if (gi > 0) {
+                                    Spacer(Modifier.height(8.dp))
+                                    Box(Modifier.fillMaxWidth().height(1.dp).background(FkHairline))
+                                }
                                 Spacer(Modifier.height(8.dp))
-                                Box(Modifier.fillMaxWidth().height(1.dp).background(FkHairline))
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            Text(group.title, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = FkInk)
-                            Spacer(Modifier.height(4.dp))
-                            group.steps.forEach { step ->
-                                val sel = step.id == selectedId
-                                val done = doneIds.contains(step.id)
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 6.dp)
-                                        .background(if (sel) FkYellow else Color.Transparent, RoundedCornerShape(10.dp))
-                                        .clickable { onPick(step.id) }
-                                        .padding(horizontal = 8.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        step.title,
-                                        modifier = Modifier.weight(1f),
-                                        fontSize = 11.sp,
-                                        fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
-                                        color = if (done) FkMuted else FkInk,
-                                        textDecoration = if (done) TextDecoration.LineThrough else null,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        "${step.minutes}m", fontSize = 10.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (sel) FkInk else FkMuted
-                                    )
+                                Text(group.title, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = FkInk)
+                                Spacer(Modifier.height(4.dp))
+                                group.steps.forEach { step ->
+                                    val sel = step.id == selectedId
+                                    val done = doneIds.contains(step.id)
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 6.dp)
+                                            .background(if (sel) FkYellow else Color.Transparent, RoundedCornerShape(10.dp))
+                                            .clickable { onPick(step.id) }
+                                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            step.title,
+                                            modifier = Modifier.weight(1f),
+                                            fontSize = 11.sp,
+                                            fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (done) FkMuted else FkInk,
+                                            textDecoration = if (done) TextDecoration.LineThrough else null,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            "${step.minutes}m", fontSize = 10.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (sel) FkInk else FkMuted
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1205,320 +1184,6 @@ private fun FkParkThoughtDialog(
 }
 
 // =====================================================================
-//  DIALOG: PROFIL PENGGUNA
-// =====================================================================
-// Dialog profil: menampilkan informasi pengguna serta aksi akun.
-@Composable
-private fun FkProfileDialog(
-    streakDays: Int,
-    onDismiss: () -> Unit,
-    onSwitchAccount: () -> Unit,
-    onLogout: () -> Unit,
-    userName: String = "Sobat Fokus",
-    userEmail: String? = null,
-    userCampus: String? = null
-) {
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(
-            modifier = Modifier.padding(horizontal = 24.dp),
-            shape = RoundedCornerShape(28.dp),
-            color = FkCream
-        ) {
-            Column {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(Color(0xFFFFFEFA))
-                        .padding(horizontal = 20.dp, vertical = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        "Profil Pengguna", Modifier.weight(1f),
-                        fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = FkInk
-                    )
-                    FkIcon(
-                        FkIcons.Filled.Close, null, tint = FkInk,
-                        modifier = Modifier.size(20.dp).clickable(onClick = onDismiss)
-                    )
-                }
-                Box(Modifier.fillMaxWidth().height(1.dp).background(FkHairline))
-
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    // Kartu identitas
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .background(Color.White, RoundedCornerShape(18.dp))
-                            .border(1.dp, FkHairline, RoundedCornerShape(18.dp))
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(Modifier.size(58.dp).background(FkYellow, CircleShape), contentAlignment = Alignment.Center) {
-                            Text(
-                                userName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "S",
-                                fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = FkInk
-                            )
-                        }
-                        Spacer(Modifier.width(14.dp))
-                        Column {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(userName, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = FkInk)
-                                Spacer(Modifier.width(6.dp))
-                                Row(
-                                    Modifier
-                                        .background(FkGreenSoft, RoundedCornerShape(10.dp))
-                                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    FkIcon(FkIcons.Filled.CheckCircle, null, tint = FkGreen, modifier = Modifier.size(10.dp))
-                                    Spacer(Modifier.width(2.dp))
-                                    Text("Mahasiswa", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = FkGreen)
-                                }
-                            }
-                            Spacer(Modifier.height(4.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                FkIcon(FkIcons.Filled.Email, null, tint = FkOrange, modifier = Modifier.size(12.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text(userEmail ?: "Mode Tamu (Offline)", fontSize = 10.sp, color = FkMuted)
-                            }
-                            Spacer(Modifier.height(2.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                FkEmoji("\uD83C\uDF93", 11)
-                                Spacer(Modifier.width(4.dp))
-                                Text(userCampus ?: "Lengkapi profil di Login", fontSize = 10.sp, color = FkMuted)
-                            }
-                        }
-                    }
-
-                    // Statistik singkat
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        FkProfileStat("$streakDays Hari", "STREAK BERTURUT", Modifier.weight(1f)) { FkEmoji("\uD83D\uDD25", 15) }
-                        FkProfileStat("12.8 Jam", "FOKUS MINGGU INI", Modifier.weight(1f)) { FkClockIcon(FkOrange, 16.dp) }
-                    }
-
-                    FkProfileActionButton("Ganti Akun Mahasiswa Lain", FkInk, FkHairline, onSwitchAccount) {
-                        Text("\u21C4", fontSize = 14.sp, color = FkOrange, fontWeight = FontWeight.Bold)
-                    }
-                    FkProfileActionButton("Keluar dari Sesi", FkRed, Color(0xFFFFCDD2), onLogout) {
-                        Text("\u21AA", fontSize = 14.sp, color = FkRed, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-    }
-}
-
-// Komponen kecil untuk menampilkan satu statistik di dialog profil.
-@Composable
-private fun FkProfileStat(
-    value: String,
-    label: String,
-    modifier: Modifier = Modifier,
-    icon: @Composable () -> Unit
-) {
-    Row(
-        modifier
-            .background(Color.White, RoundedCornerShape(16.dp))
-            .border(1.dp, FkHairline, RoundedCornerShape(16.dp))
-            .padding(horizontal = 10.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(Modifier.size(34.dp).background(FkYellowCard, CircleShape), contentAlignment = Alignment.Center) { icon() }
-        Spacer(Modifier.width(8.dp))
-        Column {
-            Text(value, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = FkInk)
-            Text(
-                label, fontSize = 8.sp, fontWeight = FontWeight.Bold, color = FkMuted,
-                letterSpacing = 0.5.sp, lineHeight = 10.sp
-            )
-        }
-    }
-}
-
-// Tombol aksi yang digunakan di dalam dialog profil.
-@Composable
-private fun FkProfileActionButton(
-    text: String,
-    textColor: Color,
-    borderColor: Color,
-    onClick: () -> Unit,
-    icon: @Composable () -> Unit
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .height(42.dp)
-            .background(Color.White, RoundedCornerShape(14.dp))
-            .border(1.dp, borderColor, RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        icon()
-        Spacer(Modifier.width(6.dp))
-        Text(text, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = textColor)
-    }
-}
-
-// =====================================================================
-//  DIALOG: PANDUAN 4 ALUR PROTOTIPE
-// =====================================================================
-// Model satu langkah panduan penggunaan aplikasi.
-private data class FkGuideFlow(val no: Int, val title: String, val desc: String)
-
-// Isi panduan ditampilkan berurutan dalam dialog bantuan.
-private val FkguideFlows = listOf(
-    FkGuideFlow(
-        1, "Pecah Tugas AI & Manual",
-        "Klik FAB (+) → Buka Lembar Tambah Tugas → Pilih file PDF (Modul Kuliah) → AI mengurai jadi 4 langkah kecil dengan estimasi Pomodoro → Simpan ke Matriks."
-    ),
-    FkGuideFlow(
-        2, "Mulai Fokus & Aturan 2 Menit (The Hook)",
-        "Buka Detail Roadmap Tugas → Klik tombol \"Gas Fokus\" pada sub-tugas → Pindah ke Tab Fokus → Coba mode Aturan 2 Menit → Selesai memicu dialog momentum 25 menit."
-    ),
-    FkGuideFlow(
-        3, "Isolasi Distraksi Tanpa Jeda (Parkir Pikiran)",
-        "Saat timer Pomodoro berdetak → Muncul distraksi di kepala → Klik tombol \"Parkir Pikiran\" → Tulis secepat kilat (timer tetap berdetak di background!) → Simpan & amankan di Brankas."
-    )
-)
-
-// Dialog panduan yang menjelaskan langkah-langkah menggunakan aplikasi.
-@Composable
-private fun FkGuideDialog(
-    onDismiss: () -> Unit,
-    onOpenLogin: () -> Unit,
-    onTestFlow: (Int) -> Unit
-) {
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(
-            modifier = Modifier.padding(horizontal = 24.dp),
-            shape = RoundedCornerShape(28.dp),
-            color = Color.White
-        ) {
-            Column(Modifier.heightIn(max = 600.dp)) {
-                // Header
-                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.Top) {
-                    FkLogoBadge(Modifier.padding(top = 4.dp), 30.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            "Panduan 4 Alur Prototipe PRD",
-                            fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = FkInk, lineHeight = 18.sp
-                        )
-                        Text(
-                            "Jelajahi alur interaktif aplikasi dari awal hingga akhir",
-                            fontSize = 10.sp, color = FkMuted, lineHeight = 13.sp
-                        )
-                    }
-                    FkIcon(
-                        FkIcons.Filled.Close, null, tint = FkInk,
-                        modifier = Modifier.size(20.dp).clickable(onClick = onDismiss)
-                    )
-                }
-
-                // Isi
-                Column(
-                    Modifier
-                        .weight(1f, fill = false)
-                        .background(FkCream)
-                        .verticalScroll(rememberScrollState())
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    // Kartu login
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .background(FkYellowCard, RoundedCornerShape(16.dp))
-                            .border(1.dp, FkYellowBorder, RoundedCornerShape(16.dp))
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    "Fitur Login & Akun Mahasiswa", Modifier.weight(1f),
-                                    fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = FkInk, lineHeight = 16.sp
-                                )
-                                Text(
-                                    "BARU", fontSize = 8.sp, fontWeight = FontWeight.ExtraBold, color = FkInk,
-                                    modifier = Modifier
-                                        .background(FkYellow, RoundedCornerShape(8.dp))
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                "Masuk dengan SSO Google/Kampus, email, atau coba Mode Tamu.",
-                                fontSize = 10.sp, color = FkMuted, lineHeight = 13.sp
-                            )
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            "Buka Login", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = Color.White,
-                            modifier = Modifier
-                                .background(FkInk, RoundedCornerShape(14.dp))
-                                .clickable(onClick = onOpenLogin)
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
-                        )
-                    }
-
-                    for (flow in FkguideFlows) {
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .background(Color.White, RoundedCornerShape(16.dp))
-                                .border(1.dp, FkHairline, RoundedCornerShape(16.dp))
-                                .padding(14.dp)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    Modifier.size(22.dp).background(FkYellowCard, CircleShape),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text("${flow.no}", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = FkInk)
-                                }
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    flow.title, Modifier.weight(1f),
-                                    fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = FkInk, lineHeight = 16.sp
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Row(
-                                    Modifier
-                                        .background(FkYellow, RoundedCornerShape(14.dp))
-                                        .clickable { onTestFlow(flow.no) }
-                                        .padding(horizontal = 10.dp, vertical = 7.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    FkIcon(FkIcons.Filled.PlayArrow, null, tint = FkInk, modifier = Modifier.size(12.dp))
-                                    Spacer(Modifier.width(2.dp))
-                                    Text("Uji Alur ${flow.no}", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = FkInk)
-                                }
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            Text(flow.desc, fontSize = 10.sp, color = FkMuted, lineHeight = 15.sp)
-                        }
-                    }
-                }
-
-                // Footer
-                Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.CenterEnd) {
-                    Text(
-                        "Siap, Mulai Jelajahi Sendiri",
-                        fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = Color.White,
-                        modifier = Modifier
-                            .background(FkInk, RoundedCornerShape(14.dp))
-                            .clickable(onClick = onDismiss)
-                            .padding(horizontal = 16.dp, vertical = 11.dp)
-                    )
-                }
-            }
-        }
-    }
-}
-
-// =====================================================================
 //  DIALOG: SESI SELESAI
 // =====================================================================
 // Data posisi dan warna satu potongan konfeti pada animasi perayaan.
@@ -1695,35 +1360,33 @@ private fun FkFokusScreenPreview() {
 @Composable
 fun FokusContent(
     modifier: Modifier = Modifier,
+    preferredTaskId: String? = null,
     onNavigateToStats: () -> Unit = {},
+    onOpenProfile: () -> Unit = {},
+    onOpenFaq: () -> Unit = {},
     viewModel: FokusViewModel = viewModel(factory = FokusViewModel.Factory)
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    var showLoginSheet by remember { mutableStateOf(false) }
+    com.example.fokus_cuy.core.designsystem.component.SyncDateOnResumeEffect(onSync = viewModel::syncCurrentDate)
+    LaunchedEffect(Unit) { viewModel.syncCurrentDate() }
 
-    FokusScreen(
-        modifier = modifier,
-        userName = uiState.userName,
-        userEmail = uiState.currentUser?.email,
-        userCampus = uiState.currentUser?.campus,
-        streakDays = uiState.streakDays,
-        groups = uiState.taskGroups.ifEmpty { sampleTaskGroups },
-        initialSelectedId = uiState.initialSelectedStepId,
-        onSubTaskDone = viewModel::markStepDone,
-        onOpenStatistics = onNavigateToStats,
-        onOpenLogin = { showLoginSheet = true },
-        onSwitchAccount = { showLoginSheet = true },
-        onLogout = viewModel::logoutToGuest,
-        onSaveParkedThought = viewModel::saveParkedThought,
-        onSessionCompleted = viewModel::recordSessionCompleted
-    )
+    LaunchedEffect(preferredTaskId) {
+        viewModel.setPreferredTask(preferredTaskId)
+    }
 
-    if (showLoginSheet) {
-        LoginBottomSheet(
-            currentUser = uiState.currentUser,
-            onDismissRequest = { showLoginSheet = false },
-            onLoginSuccess = viewModel::loginStudent,
-            onLogout = viewModel::logoutToGuest
+    key(uiState.currentUser?.id ?: "user_guest_local") {
+        FokusScreen(
+            modifier = modifier,
+            userName = uiState.userName,
+            streakDays = uiState.streakDays,
+            groups = uiState.taskGroups,
+            initialSelectedId = uiState.initialSelectedStepId,
+            onSubTaskDone = viewModel::markStepDone,
+            onOpenStatistics = onNavigateToStats,
+            onOpenProfile = onOpenProfile,
+            onOpenFaq = onOpenFaq,
+            onSaveParkedThought = viewModel::saveParkedThought,
+            onSessionCompleted = viewModel::recordSessionCompleted
         )
     }
 }

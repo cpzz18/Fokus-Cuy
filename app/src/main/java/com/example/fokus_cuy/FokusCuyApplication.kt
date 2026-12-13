@@ -14,6 +14,7 @@ import com.example.fokus_cuy.domain.repository.DistractionRepository
 import com.example.fokus_cuy.domain.repository.FocusSessionRepository
 import com.example.fokus_cuy.domain.repository.TaskRepository
 import com.example.fokus_cuy.domain.repository.UserRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -68,9 +69,9 @@ class FokusCuyApplication : Application() {
 
         // Bootstrap data awal (guest user & debug seed) dengan penanganan error aman
         applicationScope.launch {
-            runCatching {
+            try {
                 val user = appContainer.userRepository.ensureLocalGuestUser()
-                if (BuildConfig.DEBUG) {
+                if (BuildConfig.DEBUG && user.id == UserRepositoryImpl.GUEST_USER_ID) {
                     DebugDatabaseSeeder.seedIfEmpty(
                         userId = user.id,
                         taskRepository = appContainer.taskRepository,
@@ -78,7 +79,9 @@ class FokusCuyApplication : Application() {
                         clock = appContainer.clock
                     )
                 }
-            }.onFailure { error ->
+            } catch (e: CancellationException) {
+                throw e
+            } catch (error: Exception) {
                 Log.e("FokusCuyApplication", "Gagal melakukan bootstrap data awal database", error)
             }
         }

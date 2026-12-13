@@ -29,7 +29,7 @@ object DebugDatabaseSeeder {
         }
 
         val now = clock.millis()
-        val demoTaskId = "demo_task_lap_akhir"
+        val demoTaskId = "${userId}_demo_task_lap_akhir"
 
         val demoTask = Task(
             id = demoTaskId,
@@ -43,7 +43,7 @@ object DebugDatabaseSeeder {
             updatedAt = now,
             subtasks = listOf(
                 Subtask(
-                    id = "demo_sub_1",
+                    id = "${userId}_demo_sub_1",
                     taskId = demoTaskId,
                     title = "Desain Skema ERD & DDL Relasional",
                     orderIndex = 0,
@@ -54,7 +54,7 @@ object DebugDatabaseSeeder {
                     updatedAt = now - 3600_000L
                 ),
                 Subtask(
-                    id = "demo_sub_2",
+                    id = "${userId}_demo_sub_2",
                     taskId = demoTaskId,
                     title = "Normalisasi 1NF sampai 3NF",
                     orderIndex = 1,
@@ -65,7 +65,7 @@ object DebugDatabaseSeeder {
                     updatedAt = now - 1800_000L
                 ),
                 Subtask(
-                    id = "demo_sub_3",
+                    id = "${userId}_demo_sub_3",
                     taskId = demoTaskId,
                     title = "Implementasi Stored Procedure & Trigger",
                     orderIndex = 2,
@@ -75,7 +75,7 @@ object DebugDatabaseSeeder {
                     updatedAt = now
                 ),
                 Subtask(
-                    id = "demo_sub_4",
+                    id = "${userId}_demo_sub_4",
                     taskId = demoTaskId,
                     title = "Benchmark Query Index vs Full Scan",
                     orderIndex = 3,
@@ -85,7 +85,7 @@ object DebugDatabaseSeeder {
                     updatedAt = now
                 ),
                 Subtask(
-                    id = "demo_sub_5",
+                    id = "${userId}_demo_sub_5",
                     taskId = demoTaskId,
                     title = "Penyusunan Bab Pembahasan & Ekspor PDF",
                     orderIndex = 4,
@@ -103,10 +103,10 @@ object DebugDatabaseSeeder {
         val yesterdayMillis = now - 86400_000L
         focusSessionRepository.startSession(
             FocusSession(
-                id = "demo_session_yesterday",
+                id = "${userId}_demo_session_yesterday",
                 userId = userId,
                 taskId = demoTaskId,
-                subtaskId = "demo_sub_1",
+                subtaskId = "${userId}_demo_sub_1",
                 mode = FocusMode.POMODORO,
                 plannedDurationSec = 1500,
                 actualDurationSec = 1500,
