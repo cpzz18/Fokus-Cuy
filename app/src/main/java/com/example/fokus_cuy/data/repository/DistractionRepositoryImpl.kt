@@ -52,6 +52,9 @@ class DistractionRepositoryImpl(
         return database.withTransaction {
             val note = distractionDao.getNoteById(noteId)
                 ?: throw IllegalArgumentException("Distraction note $noteId not found")
+            if (note.isResolved) {
+                return@withTransaction note.convertedTaskId.orEmpty()
+            }
 
             val now = clock.millis()
             val newTaskId = idGenerator()

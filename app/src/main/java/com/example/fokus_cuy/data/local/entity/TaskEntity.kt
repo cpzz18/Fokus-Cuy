@@ -17,8 +17,9 @@ import androidx.room.PrimaryKey
         )
     ],
     indices = [
-        Index(value = ["user_id", "scheduled_date", "is_completed"]),
-        Index(value = ["user_id", "quadrant", "is_completed"])
+        Index(value = ["user_id", "deleted_at", "created_at"]),
+        Index(value = ["user_id", "scheduled_date", "deleted_at", "created_at"]),
+        Index(value = ["user_id", "quadrant", "deleted_at", "created_at"])
     ]
 )
 data class TaskEntity(
