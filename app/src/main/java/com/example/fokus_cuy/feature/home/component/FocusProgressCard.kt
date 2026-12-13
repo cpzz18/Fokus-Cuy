@@ -55,6 +55,7 @@ fun FocusProgressCard(
     completedSteps: Int,
     totalSteps: Int,
     motivationText: String,
+    title: String = "Progres Fokus Hari Ini",
     modifier: Modifier = Modifier
 ) {
     var started by remember { mutableStateOf(false) }
@@ -82,7 +83,7 @@ fun FocusProgressCard(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "Progres Fokus Hari Ini",
+                        text = title,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                         color = Espresso,

@@ -12,6 +12,8 @@ import com.example.fokus_cuy.domain.model.Quadrant
 import com.example.fokus_cuy.domain.model.Subtask
 import com.example.fokus_cuy.domain.model.Task
 import com.example.fokus_cuy.domain.model.TaskSource
+import com.example.fokus_cuy.domain.model.User
+import java.time.Instant
 import java.util.UUID
 import com.example.fokus_cuy.domain.repository.FocusSessionRepository
 import com.example.fokus_cuy.domain.repository.TaskRepository
@@ -42,49 +44,125 @@ class HomeViewModel(
 ) : ViewModel() {
 
     private val today: LocalDate get() = LocalDate.now(clock)
-    private val mondayOfWeek: LocalDate get() = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 
-    private val weekDaysList: List<WeekDay> by lazy {
+    private val currentTodayFlow = MutableStateFlow(today)
+    private val currentHourFlow = MutableStateFlow(LocalTime.now(clock).hour)
+    private val selectedDateFlow = MutableStateFlow(today)
+    private val quoteIndexFlow = MutableStateFlow(0)
+
+    @Volatile
+    private var minNavigableDate: LocalDate = today.withDayOfMonth(1)
+
+    fun syncCurrentDateTime() {
+        val latestToday = LocalDate.now(clock)
+        val latestHour = LocalTime.now(clock).hour
+        val previousToday = currentTodayFlow.value
+        if (latestToday != previousToday) {
+            currentTodayFlow.value = latestToday
+            if (selectedDateFlow.value == previousToday) {
+                selectedDateFlow.value = maxOf(latestToday, minNavigableDate)
+            }
+        }
+        if (currentHourFlow.value != latestHour) {
+            currentHourFlow.value = latestHour
+        }
+    }
+
+    private fun computeMinDate(user: User?, curToday: LocalDate): LocalDate {
+        val createdMillis = user?.createdAt ?: clock.millis()
+        val joinedMonthStart = Instant.ofEpochMilli(createdMillis)
+            .atZone(clock.zone)
+            .toLocalDate()
+            .withDayOfMonth(1)
+        val todayMonthStart = curToday.withDayOfMonth(1)
+        return minOf(joinedMonthStart, todayMonthStart)
+    }
+
+    private fun buildWeekDays(
+        anchorDate: LocalDate,
+        minDate: LocalDate = minNavigableDate,
+        curToday: LocalDate = currentTodayFlow.value
+    ): List<WeekDay> {
+        val monday = anchorDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
         val days = mutableListOf<WeekDay>()
         for (i in 0..6) {
-            val d = mondayOfWeek.plusDays(i.toLong())
-            val name = when (d.dayOfWeek) {
-                DayOfWeek.MONDAY -> "Sen"
-                DayOfWeek.TUESDAY -> "Sel"
-                DayOfWeek.WEDNESDAY -> "Rab"
-                DayOfWeek.THURSDAY -> "Kam"
-                DayOfWeek.FRIDAY -> "Jum"
-                DayOfWeek.SATURDAY -> "Sab"
-                DayOfWeek.SUNDAY -> "Min"
-                else -> ""
-            }
+            val d = monday.plusDays(i.toLong())
             days.add(
                 WeekDay(
-                    dayName = name,
+                    dayName = formatDayShort(d.dayOfWeek),
                     dateNum = d.dayOfMonth.toString(),
                     dateString = d.toString(),
-                    isToday = (d == today)
+                    isToday = (d == curToday),
+                    isEnabled = !d.isBefore(minDate)
                 )
             )
         }
-        days
+        return days
     }
 
-    private val defaultDayIndex: Int by lazy {
-        val todayStr = today.toString()
-        val found = weekDaysList.indexOfFirst { it.dateString == todayStr }
-        if (found >= 0) found else 0
+    private fun formatDayShort(dayOfWeek: DayOfWeek): String = when (dayOfWeek) {
+        DayOfWeek.MONDAY -> "Sen"
+        DayOfWeek.TUESDAY -> "Sel"
+        DayOfWeek.WEDNESDAY -> "Rab"
+        DayOfWeek.THURSDAY -> "Kam"
+        DayOfWeek.FRIDAY -> "Jum"
+        DayOfWeek.SATURDAY -> "Sab"
+        DayOfWeek.SUNDAY -> "Min"
     }
 
-    private val selectedDayIndexFlow = MutableStateFlow(defaultDayIndex)
-    private val quoteIndexFlow = MutableStateFlow(0)
+    private fun formatShortMonth(monthValue: Int): String = when (monthValue) {
+        1 -> "Jan"
+        2 -> "Feb"
+        3 -> "Mar"
+        4 -> "Apr"
+        5 -> "Mei"
+        6 -> "Jun"
+        7 -> "Jul"
+        8 -> "Agu"
+        9 -> "Sep"
+        10 -> "Okt"
+        11 -> "Nov"
+        12 -> "Des"
+        else -> ""
+    }
+
+    private fun formatShortDate(date: LocalDate): String =
+        "${date.dayOfMonth} ${formatShortMonth(date.monthValue)}"
+
+    private fun formatDateStatusLabel(selectedDate: LocalDate, curToday: LocalDate): String {
+        val shortDay = formatDayShort(selectedDate.dayOfWeek)
+        val shortDate = formatShortDate(selectedDate)
+        return when {
+            selectedDate == curToday -> "Hari Ini • $shortDay, $shortDate"
+            selectedDate.isBefore(curToday) -> "Riwayat • $shortDay, $shortDate"
+            else -> "Terjadwal • $shortDay, $shortDate"
+        }
+    }
+
+    private fun formatMonthYear(date: LocalDate): String {
+        val monthName = when (date.monthValue) {
+            1 -> "Januari"
+            2 -> "Februari"
+            3 -> "Maret"
+            4 -> "April"
+            5 -> "Mei"
+            6 -> "Juni"
+            7 -> "Juli"
+            8 -> "Agustus"
+            9 -> "September"
+            10 -> "Oktober"
+            11 -> "November"
+            12 -> "Desember"
+            else -> ""
+        }
+        return "$monthName ${date.year}"
+    }
 
     private val currentUserFlow = userRepository.observeCurrentUser()
     private val userIdFlow = currentUserFlow.map { it?.id ?: DEFAULT_GUEST_ID }.distinctUntilChanged()
 
-    private val tasksForSelectedDateFlow = combine(userIdFlow, selectedDayIndexFlow) { userId, dayIndex ->
-        val dateString = weekDaysList.getOrNull(dayIndex)?.dateString ?: today.toString()
-        userId to dateString
+    private val tasksForSelectedDateFlow = combine(userIdFlow, selectedDateFlow) { userId, date ->
+        userId to date.toString()
     }.distinctUntilChanged().flatMapLatest { (userId, dateString) ->
         taskRepository.observeTasksByDate(userId, dateString)
     }
@@ -93,16 +171,52 @@ class HomeViewModel(
         focusSessionRepository.observeFocusDays(userId)
     }
 
+    private val weeklyFocusMinutesFlow = combine(userIdFlow, currentTodayFlow) { userId, curToday ->
+        userId to curToday
+    }.flatMapLatest { (userId, curToday) ->
+        val monday = curToday.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val sunday = monday.plusDays(6)
+        focusSessionRepository.observeCompletedSessionsInRange(userId, monday, sunday).map { sessions ->
+            sessions.sumOf { (it.actualDurationSec / 60).coerceAtLeast(0) }
+        }
+    }
+
+    private val focusSummaryFlow = combine(focusDaysFlow, weeklyFocusMinutesFlow) { days, weeklyMins ->
+        days to weeklyMins
+    }
+
+    private val clockMetaFlow = combine(currentTodayFlow, currentHourFlow, quoteIndexFlow) { curToday, curHour, quoteIdx ->
+        Triple(curToday, curHour, quoteIdx)
+    }
+
     val uiState: StateFlow<HomeUiState> = combine(
         currentUserFlow,
-        selectedDayIndexFlow,
+        selectedDateFlow,
         tasksForSelectedDateFlow,
-        focusDaysFlow,
-        quoteIndexFlow
-    ) { user, dayIdx, tasks, focusDays, quoteIdx ->
+        focusSummaryFlow,
+        clockMetaFlow
+    ) { user, selectedDate, tasks, focusSummary, clockMeta ->
+        val (focusDays, weeklyFocusMinutes) = focusSummary
+        val (curToday, curHour, quoteIdx) = clockMeta
         val userName = user?.name ?: "Sobat Fokus"
-        val streak = StreakCalculator.calculate(focusDays, today)
-        val selectedDateStr = weekDaysList.getOrNull(dayIdx)?.dateString ?: today.toString()
+        val streak = StreakCalculator.calculate(focusDays, curToday)
+        val minDate = computeMinDate(user, curToday)
+        minNavigableDate = minDate
+        val effectiveSelectedDate = if (selectedDate.isBefore(minDate)) {
+            maxOf(curToday, minDate).also { clamped ->
+                if (selectedDateFlow.value != clamped) {
+                    selectedDateFlow.value = clamped
+                }
+            }
+        } else {
+            selectedDate
+        }
+        val weekStart = effectiveSelectedDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val weekDays = buildWeekDays(effectiveSelectedDate, minDate, curToday)
+        val dayIdx = (effectiveSelectedDate.dayOfWeek.value - 1).coerceIn(0, 6)
+        val selectedDateStr = effectiveSelectedDate.toString()
+        val isViewingToday = (effectiveSelectedDate == curToday)
+        val shortDateLabel = formatShortDate(effectiveSelectedDate)
 
         var totalSteps = 0
         var completedSteps = 0
@@ -132,7 +246,11 @@ class HomeViewModel(
         val nextIncompleteSubtask = mainTask?.subtasks?.firstOrNull { !it.isCompleted }
         val lastCompletedSubtask = mainTask?.subtasks?.lastOrNull { it.isCompleted }
 
-        val mainTaskTitle = mainTask?.title ?: if (tasks.isEmpty()) "Belum ada tugas hari ini" else "Semua tugas tuntas!"
+        val mainTaskTitle = mainTask?.title ?: if (tasks.isEmpty()) {
+            if (isViewingToday) "Belum ada tugas hari ini" else "Belum ada tugas pada $shortDateLabel"
+        } else {
+            "Semua tugas tuntas!"
+        }
         val mainTaskNextStep = if (mainTask != null) {
             nextIncompleteSubtask?.title ?: if (mainTask.isCompleted) "Semua langkah selesai!" else "Langkah awal"
         } else {
@@ -150,9 +268,17 @@ class HomeViewModel(
             userName = userName,
             currentUser = user,
             streakDays = streak,
-            weekDays = weekDaysList,
+            weeklyFocusMinutes = weeklyFocusMinutes,
+            weekDays = weekDays,
             selectedDayIndex = dayIdx,
             selectedDate = selectedDateStr,
+            todayDate = curToday.toString(),
+            minDate = minDate.toString(),
+            canShiftPrevWeek = weekStart.isAfter(minDate),
+            selectedMonthYearLabel = formatMonthYear(effectiveSelectedDate),
+            selectedDateShortLabel = shortDateLabel,
+            selectedDateStatusLabel = formatDateStatusLabel(effectiveSelectedDate, curToday),
+            isViewingToday = isViewingToday,
             quoteIndex = quoteIdx,
             progress = progress,
             completedSteps = completedSteps,
@@ -169,23 +295,55 @@ class HomeViewModel(
             isMainTaskChecked = mainTask?.isCompleted ?: false,
             mainTaskFirstIncompleteSubtaskId = nextIncompleteSubtask?.id,
             mainTaskLastCompletedSubtaskId = lastCompletedSubtask?.id,
-            currentHour = LocalTime.now(clock).hour
+            currentHour = curHour
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = HomeUiState(
-            weekDays = weekDaysList,
-            selectedDayIndex = defaultDayIndex,
-            selectedDate = weekDaysList.getOrNull(defaultDayIndex)?.dateString ?: today.toString(),
+            weekDays = buildWeekDays(today),
+            selectedDayIndex = (today.dayOfWeek.value - 1).coerceIn(0, 6),
+            selectedDate = today.toString(),
+            todayDate = today.toString(),
+            minDate = today.withDayOfMonth(1).toString(),
+            canShiftPrevWeek = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).isAfter(today.withDayOfMonth(1)),
+            selectedMonthYearLabel = formatMonthYear(today),
+            selectedDateShortLabel = formatShortDate(today),
+            selectedDateStatusLabel = formatDateStatusLabel(today, today),
+            isViewingToday = true,
             currentHour = LocalTime.now(clock).hour
         )
     )
 
     fun selectDay(index: Int) {
-        if (index in weekDaysList.indices) {
-            selectedDayIndexFlow.value = index
+        if (index in 0..6) {
+            val monday = selectedDateFlow.value.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+            val candidate = monday.plusDays(index.toLong())
+            if (!candidate.isBefore(minNavigableDate)) {
+                selectedDateFlow.value = candidate
+            }
         }
+    }
+
+    fun shiftWeek(deltaWeeks: Long) {
+        if (deltaWeeks < 0L) {
+            val current = selectedDateFlow.value
+            val currentWeekStart = current.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+            if (!currentWeekStart.isAfter(minNavigableDate)) return
+            val target = current.plusWeeks(deltaWeeks)
+            selectedDateFlow.value = if (target.isBefore(minNavigableDate)) minNavigableDate else target
+        } else {
+            selectedDateFlow.update { it.plusWeeks(deltaWeeks) }
+        }
+    }
+
+    fun selectDate(date: LocalDate) {
+        selectedDateFlow.value = if (date.isBefore(minNavigableDate)) minNavigableDate else date
+    }
+
+    fun jumpToToday() {
+        syncCurrentDateTime()
+        selectedDateFlow.value = maxOf(currentTodayFlow.value, minNavigableDate)
     }
 
     fun nextQuote() {
@@ -216,8 +374,8 @@ class HomeViewModel(
     fun createTask(
         title: String,
         quadrant: Quadrant,
-        firstStepTitle: String,
-        pomodoros: Int
+        subtasks: List<Pair<String, Int>> = emptyList(),
+        source: TaskSource = TaskSource.MANUAL
     ) {
         val cleanTitle = title.trim()
         if (cleanTitle.isEmpty()) return
@@ -228,23 +386,21 @@ class HomeViewModel(
             val taskId = UUID.randomUUID().toString()
             val selectedDate = uiState.value.selectedDate
 
-            val stepText = firstStepTitle.trim()
-            val subtasks = if (stepText.isNotEmpty()) {
-                listOf(
+            val domainSubtasks = subtasks
+                .map { (subTitle, est) -> subTitle.trim() to est }
+                .filter { (subTitle, _) -> subTitle.isNotEmpty() }
+                .mapIndexed { index, (subTitle, est) ->
                     Subtask(
                         id = UUID.randomUUID().toString(),
                         taskId = taskId,
-                        title = stepText.take(255),
-                        pomodoroEstimate = pomodoros.coerceIn(1, 4),
-                        orderIndex = 0,
+                        title = subTitle.take(255),
+                        pomodoroEstimate = est.coerceIn(1, 4),
+                        orderIndex = index,
                         isCompleted = false,
                         createdAt = now,
                         updatedAt = now
                     )
-                )
-            } else {
-                emptyList()
-            }
+                }
 
             taskRepository.upsertTask(
                 Task(
@@ -253,11 +409,11 @@ class HomeViewModel(
                     title = cleanTitle.take(255),
                     quadrant = quadrant,
                     scheduledDate = selectedDate,
-                    source = TaskSource.MANUAL,
+                    source = source,
                     isCompleted = false,
                     createdAt = now,
                     updatedAt = now,
-                    subtasks = subtasks
+                    subtasks = domainSubtasks
                 )
             )
         }
@@ -270,38 +426,21 @@ class HomeViewModel(
         provider: AuthProvider,
         avatarUrl: String? = null
     ) {
-        val cleanName = name.trim()
-        if (cleanName.isEmpty()) return
+        if (name.trim().isEmpty()) return
         viewModelScope.launch {
-            val current = userRepository.ensureLocalGuestUser()
-            val now = clock.millis()
-            userRepository.upsertUser(
-                current.copy(
-                    name = cleanName.take(100),
-                    email = email.trim().ifBlank { null },
-                    campus = campus.trim().ifBlank { null },
-                    avatarUrl = avatarUrl ?: current.avatarUrl,
-                    authProvider = provider,
-                    lastLoginAt = now,
-                    updatedAt = now
-                )
+            userRepository.signInStudent(
+                name = name,
+                email = email,
+                campus = campus,
+                provider = provider,
+                avatarUrl = avatarUrl
             )
         }
     }
 
     fun logoutToGuest() {
         viewModelScope.launch {
-            val current = userRepository.ensureLocalGuestUser()
-            val now = clock.millis()
-            userRepository.upsertUser(
-                current.copy(
-                    name = "Sobat Fokus",
-                    email = null,
-                    campus = null,
-                    authProvider = AuthProvider.GUEST,
-                    updatedAt = now
-                )
-            )
+            userRepository.switchToGuest()
         }
     }
 

@@ -12,7 +12,8 @@ data class WeekDay(
     val dayName: String,
     val dateNum: String,
     val dateString: String = "", // yyyy-MM-dd
-    val isToday: Boolean = false
+    val isToday: Boolean = false,
+    val isEnabled: Boolean = true
 )
 
 @Immutable
@@ -20,9 +21,17 @@ data class HomeUiState(
     val userName: String = "Sobat Fokus",
     val currentUser: User? = null,
     val streakDays: Int = 0,
+    val weeklyFocusMinutes: Int = 0,
     val weekDays: List<WeekDay> = emptyList(),
     val selectedDayIndex: Int = 0,
     val selectedDate: String = "",
+    val todayDate: String = "",
+    val minDate: String = "",
+    val canShiftPrevWeek: Boolean = false,
+    val selectedMonthYearLabel: String = "",
+    val selectedDateShortLabel: String = "",
+    val selectedDateStatusLabel: String = "Hari Ini",
+    val isViewingToday: Boolean = true,
     val quotes: List<String> = DEFAULT_QUOTES,
     val quoteIndex: Int = 0,
     val progress: Float = 0f,
@@ -65,10 +74,25 @@ data class HomeUiState(
      * - 100%: "Gokil! Semua target hari ini ludes. Waktunya menikmati hari!"
      */
     val progressMotivationText: String
-        get() = when {
-            progress <= 0f -> "Mesin masih dingin nih. Yuk, centang langkah pertamamu!"
-            progress >= 1f -> "Gokil! Semua target hari ini ludes. Waktunya menikmati hari!"
-            else -> "Mantap! Udah ${(progress * 100f).roundToInt()}% jalan menuju bebas tugas hari ini."
+        get() {
+            val targetLabel = selectedDateShortLabel.ifBlank { "tanggal ini" }
+            return when {
+                progress <= 0f -> if (isViewingToday) {
+                    "Mesin masih dingin nih. Yuk, centang langkah pertamamu!"
+                } else {
+                    "Pada $targetLabel belum ada langkah yang dicentang."
+                }
+                progress >= 1f -> if (isViewingToday) {
+                    "Gokil! Semua target hari ini ludes. Waktunya menikmati hari!"
+                } else {
+                    "Semua target pada $targetLabel tuntas!"
+                }
+                else -> if (isViewingToday) {
+                    "Mantap! Udah ${(progress * 100f).roundToInt()}% jalan menuju bebas tugas hari ini."
+                } else {
+                    "Mantap! Udah ${(progress * 100f).roundToInt()}% target $targetLabel selesai."
+                }
+            }
         }
 
     companion object {
