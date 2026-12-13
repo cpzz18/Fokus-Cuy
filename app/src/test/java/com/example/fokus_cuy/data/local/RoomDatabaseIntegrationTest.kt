@@ -367,5 +367,29 @@ class RoomDatabaseIntegrationTest {
         assertEquals("Ide penelitian skripsi", createdTask?.title)
         assertEquals(Quadrant.Q2, createdTask?.quadrant)
         assertEquals("2026-11-03", createdTask?.scheduledDate)
+
+        // Idempotency guard: double-tap convertToTask mengembalikan taskId yang sama tanpa duplikasi
+        val duplicateCallTaskId = distractionRepository.convertToTask("n1", Quadrant.Q1, "2026-11-04")
+        assertEquals(newTaskId, duplicateCallTaskId)
+        assertEquals(1, taskRepository.observeAllActiveTasks("u1").first().size)
+    }
+
+    @Test
+    fun testHasAnyTaskIgnoresSoftDeletedTasks() = runBlocking {
+        val user = UserEntity(
+            id = "u_soft",
+            name = "User Soft",
+            authProvider = AuthProvider.GUEST.name,
+            targetDailyMinutes = 100,
+            soundFxEnabled = true,
+            createdAt = 1000L,
+            updatedAt = 1000L
+        )
+        db.userDao().upsertUser(user)
+        taskRepository.upsertTask(Task(id = "t_soft", userId = "u_soft", title = "Akan dihapus"))
+        assertTrue(taskRepository.hasAnyTask("u_soft"))
+
+        taskRepository.deleteTask("t_soft")
+        assertFalse(taskRepository.hasAnyTask("u_soft"))
     }
 }

@@ -8,7 +8,11 @@ import com.example.fokus_cuy.data.repository.FocusSessionRepositoryImpl
 import com.example.fokus_cuy.data.repository.TaskRepositoryImpl
 import com.example.fokus_cuy.data.repository.UserRepositoryImpl
 import com.example.fokus_cuy.domain.model.AuthProvider
+import com.example.fokus_cuy.domain.model.FocusMode
+import com.example.fokus_cuy.domain.model.FocusSession
+import com.example.fokus_cuy.domain.model.FocusStatus
 import com.example.fokus_cuy.domain.model.Quadrant
+import com.example.fokus_cuy.domain.model.User
 import com.example.fokus_cuy.feature.fokus.FokusViewModel
 import com.example.fokus_cuy.feature.home.HomeViewModel
 import com.example.fokus_cuy.feature.statistik.StatistikViewModel
@@ -23,6 +27,7 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -31,6 +36,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -79,7 +85,7 @@ class ViewModelIntegrationTest {
         userRepo.ensureLocalGuestUser()
         val vm = HomeViewModel(taskRepo, sessionRepo, userRepo, fixedClock)
 
-        vm.createTask("Skripsi Bab 3", Quadrant.Q1, "Tulis metodologi", 2)
+        vm.createTask("Skripsi Bab 3", Quadrant.Q1, listOf("Tulis metodologi" to 2))
 
         val state = withTimeout(5_000) {
             vm.uiState.first { it.hasMainTask && it.mainTaskTitle == "Skripsi Bab 3" }
@@ -107,15 +113,23 @@ class ViewModelIntegrationTest {
 
         vm.loginStudent("Chand", "chand@kampus.ac.id", "Informatika", AuthProvider.GOOGLE_CAMPUS)
         state = withTimeout(5_000) {
-            vm.uiState.first { it.currentUser?.name == "Chand" }
+            vm.uiState.first { it.currentUser?.name == "Chand" && it.tasks.isEmpty() }
         }
         assertEquals(AuthProvider.GOOGLE_CAMPUS, state.currentUser?.authProvider)
+        assertTrue("Data mode tamu tidak boleh terbawa ke akun baru", state.tasks.isEmpty())
+
+        vm.saveNewTask("Tugas Khusus Chand", Quadrant.Q1, listOf("Langkah A" to 1))
+        state = withTimeout(5_000) {
+            vm.uiState.first { it.tasks.size == 1 && it.tasks.first().title == "Tugas Khusus Chand" }
+        }
 
         vm.logoutToGuest()
         state = withTimeout(5_000) {
-            vm.uiState.first { it.currentUser?.authProvider == AuthProvider.GUEST }
+            vm.uiState.first { it.currentUser?.authProvider == AuthProvider.GUEST && it.tasks.firstOrNull()?.title == "Basis Data" }
         }
         assertEquals("Sobat Fokus", state.currentUser?.name)
+        assertEquals(1, state.tasks.size)
+        assertEquals("Basis Data", state.tasks.first().title)
 
         vm.deleteTask(state.tasks.first())
         state = withTimeout(5_000) {
@@ -165,5 +179,157 @@ class ViewModelIntegrationTest {
             matriksVm.uiState.first { it.tasks.size == 2 }
         }
         assertEquals(2, updatedMatriks.tasks.size)
+    }
+
+    @Test
+    fun `tasks, charts, streak, and parked notes remain completely isolated per account`() = runTest(testDispatcher) {
+        userRepo.ensureLocalGuestUser()
+        val homeVm = HomeViewModel(taskRepo, sessionRepo, userRepo, fixedClock)
+        val matriksVm = MatriksViewModel(taskRepo, distractionRepo, sessionRepo, userRepo, fixedClock)
+        val fokusVm = FokusViewModel(taskRepo, sessionRepo, distractionRepo, userRepo, fixedClock)
+        val statsVm = StatistikViewModel(taskRepo, sessionRepo, distractionRepo, userRepo, fixedClock)
+
+        // 1. Akun A login & membuat data spesifik (tugas, sesi fokus 30m, parkir pikiran)
+        homeVm.loginStudent("Akun A", "akuna@kampus.ac.id", "Teknik Informatika", AuthProvider.GOOGLE_CAMPUS)
+        withTimeout(5_000) {
+            homeVm.uiState.first { it.currentUser?.email == "akuna@kampus.ac.id" }
+        }
+        homeVm.createTask("Tugas Eksklusif Akun A", Quadrant.Q1, listOf("Langkah Akun A" to 2))
+        val fokusA = withTimeout(5_000) {
+            fokusVm.uiState.first { it.taskGroups.any { g -> g.title == "Tugas Eksklusif Akun A" } }
+        }
+        fokusVm.recordSessionCompleted(
+            mode = FokusMode.FOKUS,
+            durationSec = 1800,
+            selectedStepId = fokusA.initialSelectedStepId,
+            markStepDone = true
+        )
+        fokusVm.saveParkedThought("Catatan rahasia Akun A")
+
+        val statsA = withTimeout(5_000) {
+            statsVm.uiState.first {
+                it.currentUser?.email == "akuna@kampus.ac.id" &&
+                    it.weeklyTotalMinutes == 30 &&
+                    it.completedStepsCount == 1 &&
+                    it.parkedNotes.size == 1
+            }
+        }
+        assertEquals(listOf(0, 0, 0, 30, 0, 0, 0), statsA.weeklyMinutes) // Kamis 2026-12-10
+        assertEquals(1, statsA.streakDays)
+
+        // 2. Ganti ke Akun B: seluruh tugas, grafik, langkah, streak, & catatan harus kosong (0)
+        homeVm.loginStudent("Akun B", "akunb@kampus.ac.id", "Sistem Informasi", AuthProvider.GOOGLE_CAMPUS)
+        val homeB = withTimeout(5_000) {
+            homeVm.uiState.first { it.currentUser?.email == "akunb@kampus.ac.id" && !it.hasMainTask }
+        }
+        assertEquals(0, homeB.weeklyFocusMinutes)
+        val matriksB = withTimeout(5_000) {
+            matriksVm.uiState.first { it.currentUser?.email == "akunb@kampus.ac.id" && it.tasks.isEmpty() }
+        }
+        assertTrue(matriksB.tasks.isEmpty())
+        val fokusB = withTimeout(5_000) {
+            fokusVm.uiState.first { it.currentUser?.email == "akunb@kampus.ac.id" && it.taskGroups.isEmpty() }
+        }
+        assertTrue(fokusB.taskGroups.isEmpty())
+        val statsB = withTimeout(5_000) {
+            statsVm.uiState.first { it.currentUser?.email == "akunb@kampus.ac.id" && it.weeklyTotalMinutes == 0 }
+        }
+        assertEquals(listOf(0, 0, 0, 0, 0, 0, 0), statsB.weeklyMinutes)
+        assertEquals(0, statsB.completedStepsCount)
+        assertEquals(0, statsB.streakDays)
+        assertTrue(statsB.parkedNotes.isEmpty())
+
+        // 3. Akun B mencatat tugas & sesi 60 menit: data Akun A tidak terpengaruh
+        homeVm.createTask("Tugas Eksklusif Akun B", Quadrant.Q2, listOf("Langkah Akun B" to 1))
+        val fokusBWithTask = withTimeout(5_000) {
+            fokusVm.uiState.first { it.taskGroups.any { g -> g.title == "Tugas Eksklusif Akun B" } }
+        }
+        fokusVm.recordSessionCompleted(
+            mode = FokusMode.FOKUS,
+            durationSec = 3600,
+            selectedStepId = fokusBWithTask.initialSelectedStepId,
+            markStepDone = false
+        )
+        val statsBUpdated = withTimeout(5_000) {
+            statsVm.uiState.first { it.weeklyTotalMinutes == 60 }
+        }
+        assertEquals(listOf(0, 0, 0, 60, 0, 0, 0), statsBUpdated.weeklyMinutes)
+
+        // 4. Kembali login Akun A: data Akun A utuh kembali dan terpisah dari Akun B
+        homeVm.loginStudent("Akun A", "akuna@kampus.ac.id", "Teknik Informatika", AuthProvider.GOOGLE_CAMPUS)
+        val statsARestored = withTimeout(5_000) {
+            statsVm.uiState.first { it.currentUser?.email == "akuna@kampus.ac.id" && it.weeklyTotalMinutes == 30 }
+        }
+        assertEquals(listOf(0, 0, 0, 30, 0, 0, 0), statsARestored.weeklyMinutes)
+        assertEquals(1, statsARestored.parkedNotes.size)
+        assertEquals("Catatan rahasia Akun A", statsARestored.parkedNotes.first().content)
+    }
+
+    @Test
+    fun `StatistikViewModel navigates previous weeks and enforces user registration month bounds`() = runTest(testDispatcher) {
+        val novJoinMillis = LocalDate.of(2026, 11, 5)
+            .atStartOfDay(ZoneId.of("Asia/Jakarta"))
+            .toInstant()
+            .toEpochMilli()
+        val user = User(
+            id = "user_hist",
+            name = "Nadia",
+            email = "nadia@kampus.ac.id",
+            authProvider = AuthProvider.GOOGLE_CAMPUS,
+            createdAt = novJoinMillis
+        )
+        userRepo.upsertUser(user)
+
+        // Seed 45m focus session in November 2026 (2026-11-18, Wednesday -> index 2)
+        val nov18Start = LocalDate.of(2026, 11, 18)
+            .atTime(10, 0)
+            .atZone(ZoneId.of("Asia/Jakarta"))
+            .toInstant()
+            .toEpochMilli()
+        sessionRepo.startSession(
+            FocusSession(
+                id = "sess_nov18",
+                userId = "user_hist",
+                mode = FocusMode.POMODORO,
+                plannedDurationSec = 2700,
+                actualDurationSec = 2700,
+                status = FocusStatus.COMPLETED,
+                startedAt = nov18Start,
+                endedAt = nov18Start + 2700_000L,
+                createdAt = nov18Start
+            )
+        )
+
+        val statsVm = StatistikViewModel(taskRepo, sessionRepo, distractionRepo, userRepo, fixedClock)
+        val currentWeekState = withTimeout(5_000) {
+            statsVm.uiState.first { it.currentUser?.id == "user_hist" && it.isViewingCurrentWeek }
+        }
+        assertEquals("2026-11-01", currentWeekState.minDate)
+        assertEquals(0, currentWeekState.weeklyTotalMinutes)
+        assertTrue(currentWeekState.canShiftPrevWeek)
+        assertFalse(currentWeekState.canShiftNextWeek)
+
+        // Jump to 2026-11-18 via DatePicker -> November session appears in Wednesday (index 2)
+        statsVm.selectDate(LocalDate.of(2026, 11, 18))
+        val novState = withTimeout(5_000) {
+            statsVm.uiState.first { !it.isViewingCurrentWeek && it.weeklyTotalMinutes == 45 }
+        }
+        assertEquals(listOf(0, 0, 45, 0, 0, 0, 0), novState.weeklyMinutes)
+        assertEquals(2, novState.todayIndex) // Highlights most productive day when viewing history
+        assertTrue(novState.canShiftNextWeek)
+
+        // Attempting to pick October 2026 clamps to 2026-11-01 (week 2026-10-26..2026-11-01)
+        statsVm.selectDate(LocalDate.of(2026, 10, 10))
+        val clampedState = withTimeout(5_000) {
+            statsVm.uiState.first { it.selectedDate == "2026-11-01" }
+        }
+        assertFalse(clampedState.canShiftPrevWeek)
+
+        // Jump back to current week
+        statsVm.jumpToCurrentWeek()
+        val backHome = withTimeout(5_000) {
+            statsVm.uiState.first { it.isViewingCurrentWeek }
+        }
+        assertEquals(0, backHome.weeklyTotalMinutes)
     }
 }

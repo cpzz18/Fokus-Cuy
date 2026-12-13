@@ -25,7 +25,7 @@ class GroqTaskBreakdownParserTest {
             ```
         """.trimIndent()
 
-        val result = GroqTaskBreakdownService.parseBreakdownJson(raw)
+        val result = AiBreakdownParser.parseBreakdownJson(raw)
 
         assertEquals("Laporan Praktikum Basis Data", result.suggestedTitle)
         assertEquals(3, result.subtasks.size)
@@ -37,6 +37,6 @@ class GroqTaskBreakdownParserTest {
     @Test(expected = IllegalArgumentException::class)
     fun `parseBreakdownJson throws when subtasks array is empty`() {
         val raw = """{"title": "Kosong", "subtasks": []}"""
-        GroqTaskBreakdownService.parseBreakdownJson(raw)
+        AiBreakdownParser.parseBreakdownJson(raw)
     }
 }

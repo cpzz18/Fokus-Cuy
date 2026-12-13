@@ -1,5 +1,6 @@
 package com.example.fokus_cuy
 
+import com.example.fokus_cuy.domain.model.AuthProvider
 import com.example.fokus_cuy.domain.model.FocusSession
 import com.example.fokus_cuy.domain.model.Quadrant
 import com.example.fokus_cuy.domain.model.Subtask
@@ -53,7 +54,7 @@ class HomeViewModelTest {
         fakeTaskRepo = FakeTaskRepository()
         fakeFocusRepo = FakeFocusSessionRepository()
         fakeUserRepo = FakeUserRepository(
-            User(id = "user_1", name = "Dimas")
+            User(id = "user_1", name = "Dimas", createdAt = fixedClock.millis())
         )
 
         viewModel = HomeViewModel(
@@ -94,6 +95,153 @@ class HomeViewModelTest {
         advanceUntilIdle()
 
         assertEquals(2, viewModel.uiState.value.selectedDayIndex)
+    }
+
+    @Test
+    fun `shiftWeek selectDate and jumpToToday navigate historical dates and load historical tasks`() = runTest {
+        val jan2025Millis = LocalDate.of(2025, 1, 1).atStartOfDay(ZoneId.of("UTC")).toInstant().toEpochMilli()
+        fakeUserRepo.upsertUser(User(id = "user_1", name = "Dimas", createdAt = jan2025Millis))
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect()
+        }
+        val historicalDate = LocalDate.of(2025, 1, 15)
+        fakeTaskRepo.upsertTask(
+            Task(
+                id = "hist_1",
+                userId = "user_1",
+                title = "Tugas Sejarah 2025",
+                quadrant = Quadrant.Q1,
+                source = TaskSource.MANUAL,
+                scheduledDate = historicalDate.toString(),
+                subtasks = listOf(
+                    Subtask(id = "hs1", taskId = "hist_1", title = "Baca Catatan", pomodoroEstimate = 1)
+                )
+            )
+        )
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.isViewingToday)
+        assertEquals(today.toString(), viewModel.uiState.value.selectedDate)
+
+        viewModel.shiftWeek(-1L)
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.isViewingToday)
+        assertEquals(today.minusWeeks(1).toString(), viewModel.uiState.value.selectedDate)
+        assertFalse(viewModel.uiState.value.hasMainTask)
+
+        viewModel.selectDate(historicalDate)
+        advanceUntilIdle()
+        val histState = viewModel.uiState.value
+        assertFalse(histState.isViewingToday)
+        assertEquals("2025-01-15", histState.selectedDate)
+        assertEquals("Januari 2025", histState.selectedMonthYearLabel)
+        assertTrue(histState.hasMainTask)
+        assertEquals("Tugas Sejarah 2025", histState.mainTaskTitle)
+
+        viewModel.jumpToToday()
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.isViewingToday)
+        assertEquals(today.toString(), viewModel.uiState.value.selectedDate)
+    }
+
+    @Test
+    fun `calendar cannot navigate before user registration month`() = runTest {
+        val decClock = Clock.fixed(Instant.parse("2026-12-13T08:00:00Z"), ZoneId.of("UTC"))
+        val decUserRepo = FakeUserRepository(
+            User(id = "user_dec", name = "Sari", createdAt = decClock.millis())
+        )
+        val decVm = HomeViewModel(
+            taskRepository = fakeTaskRepo,
+            focusSessionRepository = fakeFocusRepo,
+            userRepository = decUserRepo,
+            clock = decClock
+        )
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            decVm.uiState.collect()
+        }
+        advanceUntilIdle()
+
+        assertEquals("2026-12-01", decVm.uiState.value.minDate)
+        assertTrue(decVm.uiState.value.canShiftPrevWeek) // 2026-12-07..13 -> 2026-11-30..12-06 still contains Dec 1-6
+
+        // Shift 1 week back into 2026-11-30..2026-12-06
+        decVm.shiftWeek(-1L)
+        advanceUntilIdle()
+        assertEquals("2026-12-06", decVm.uiState.value.selectedDate)
+        assertFalse(decVm.uiState.value.canShiftPrevWeek)
+        assertFalse(decVm.uiState.value.weekDays.first().isEnabled) // 2026-11-30 disabled
+
+        // Attempting to shift back further stays on Dec 2026
+        decVm.shiftWeek(-1L)
+        advanceUntilIdle()
+        assertEquals("2026-12-06", decVm.uiState.value.selectedDate)
+
+        // Attempting to pick November 2026 or 2025 clamps to 2026-12-01
+        decVm.selectDate(LocalDate.of(2026, 11, 15))
+        advanceUntilIdle()
+        assertEquals("2026-12-01", decVm.uiState.value.selectedDate)
+        assertEquals("Desember 2026", decVm.uiState.value.selectedMonthYearLabel)
+    }
+
+    @Test
+    fun `weeklyFocusMinutes tracks completed sessions for active user`() = runTest {
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect()
+        }
+        fakeFocusRepo.setWeeklyMinutes(95)
+        advanceUntilIdle()
+
+        assertEquals(95, viewModel.uiState.value.weeklyFocusMinutes)
+    }
+
+    @Test
+    fun `syncCurrentDateTime rolls over today status after midnight and adapts labels for past dates`() = runTest {
+        val mutableClock = object : Clock() {
+            var currentInstant: Instant = Instant.parse("2026-12-13T23:55:00Z")
+            override fun getZone(): ZoneId = ZoneId.of("UTC")
+            override fun withZone(zone: ZoneId?): Clock = this
+            override fun instant(): Instant = currentInstant
+        }
+        val decUserRepo = FakeUserRepository(
+            User(id = "user_sync", name = "Bima", createdAt = Instant.parse("2026-12-01T00:00:00Z").toEpochMilli())
+        )
+        val vm = HomeViewModel(
+            taskRepository = fakeTaskRepo,
+            focusSessionRepository = fakeFocusRepo,
+            userRepository = decUserRepo,
+            clock = mutableClock
+        )
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            vm.uiState.collect()
+        }
+        advanceUntilIdle()
+
+        assertEquals("2026-12-13", vm.uiState.value.todayDate)
+        assertEquals("2026-12-13", vm.uiState.value.selectedDate)
+        assertTrue(vm.uiState.value.isViewingToday)
+        assertTrue(vm.uiState.value.selectedDateStatusLabel.startsWith("Hari Ini"))
+
+        // Select past date: status label & motivation text must reflect selected date, not "Hari Ini"
+        vm.selectDate(LocalDate.of(2026, 12, 10))
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.isViewingToday)
+        assertEquals("Riwayat • Kam, 10 Des", vm.uiState.value.selectedDateStatusLabel)
+        assertTrue(vm.uiState.value.progressMotivationText.contains("10 Des"))
+
+        // Return to today, then advance clock past midnight into 2026-12-14 06:00 UTC (morning)
+        vm.jumpToToday()
+        advanceUntilIdle()
+        mutableClock.currentInstant = Instant.parse("2026-12-14T06:00:00Z")
+        vm.syncCurrentDateTime()
+        advanceUntilIdle()
+
+        val rolledState = vm.uiState.value
+        assertEquals("2026-12-14", rolledState.todayDate)
+        assertEquals("2026-12-14", rolledState.selectedDate)
+        assertTrue(rolledState.isViewingToday)
+        assertEquals("Hari Ini • Sen, 14 Des", rolledState.selectedDateStatusLabel)
+        assertEquals(6, rolledState.currentHour)
+        assertTrue(rolledState.weekDays.first().isToday) // Monday 2026-12-14 is index 0
     }
 
     @Test
@@ -313,6 +461,17 @@ class HomeViewModelTest {
 
     private class FakeFocusSessionRepository : FocusSessionRepository {
         private val focusDaysFlow = MutableStateFlow<Set<LocalDate>>(emptySet())
+        private val weeklySessionsFlow = MutableStateFlow<List<FocusSession>>(emptyList())
+
+        fun setWeeklyMinutes(minutes: Int) {
+            weeklySessionsFlow.value = listOf(
+                FocusSession(
+                    id = "s_week",
+                    userId = "user_1",
+                    actualDurationSec = minutes * 60
+                )
+            )
+        }
 
         override suspend fun startSession(session: FocusSession) {}
         override suspend fun updateSession(session: FocusSession) {}
@@ -324,7 +483,7 @@ class HomeViewModelTest {
             userId: String,
             startDate: LocalDate,
             endDateInclusive: LocalDate
-        ): Flow<List<FocusSession>> = MutableStateFlow(emptyList())
+        ): Flow<List<FocusSession>> = weeklySessionsFlow
     }
 
     private class FakeUserRepository(initialUser: User? = null) : UserRepository {
@@ -336,6 +495,29 @@ class HomeViewModelTest {
         }
         override suspend fun ensureLocalGuestUser(): User {
             return userFlow.value ?: User(id = "user_1", name = "Dimas").also { userFlow.value = it }
+        }
+        override suspend fun signInStudent(
+            name: String,
+            email: String?,
+            campus: String?,
+            provider: AuthProvider,
+            avatarUrl: String?
+        ): User {
+            val u = User(
+                id = "user_${email ?: name}",
+                name = name,
+                email = email,
+                campus = campus,
+                avatarUrl = avatarUrl,
+                authProvider = provider
+            )
+            userFlow.value = u
+            return u
+        }
+        override suspend fun switchToGuest(): User {
+            val u = User(id = "user_guest_local", name = "Sobat Fokus", authProvider = AuthProvider.GUEST)
+            userFlow.value = u
+            return u
         }
     }
 }
