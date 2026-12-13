@@ -13,10 +13,11 @@ import com.example.fokus_cuy.domain.model.FocusSession
 import com.example.fokus_cuy.domain.model.FocusStatus
 import com.example.fokus_cuy.domain.model.Quadrant
 import com.example.fokus_cuy.domain.model.User
+import com.example.fokus_cuy.feature.fokus.FokusMode
 import com.example.fokus_cuy.feature.fokus.FokusViewModel
 import com.example.fokus_cuy.feature.home.HomeViewModel
 import com.example.fokus_cuy.feature.statistik.StatistikViewModel
-import com.example.fokus_cuy.ui.matriks.MatriksViewModel
+import com.example.fokus_cuy.feature.matriks.MatriksViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first

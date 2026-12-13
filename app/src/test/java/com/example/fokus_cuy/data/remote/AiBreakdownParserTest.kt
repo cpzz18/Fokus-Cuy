@@ -8,7 +8,7 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
-class GroqTaskBreakdownParserTest {
+class AiBreakdownParserTest {
 
     @Test
     fun `parseBreakdownJson parses valid subtasks and clamps pomodoro estimates to 1-4`() {
