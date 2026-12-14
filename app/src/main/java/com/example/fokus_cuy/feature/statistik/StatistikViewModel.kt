@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.Clock
@@ -150,6 +151,7 @@ class StatistikViewModel(
     private val userIdFlow = userFlow
         .map { it?.id ?: "user_guest_local" }
         .distinctUntilChanged()
+        .onEach { selectedAnchorDateFlow.value = currentTodayFlow.value }
 
     private val weeklySessionsFlow = combine(
         userIdFlow,

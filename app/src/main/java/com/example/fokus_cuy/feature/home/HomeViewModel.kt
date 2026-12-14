@@ -435,12 +435,18 @@ class HomeViewModel(
                 provider = provider,
                 avatarUrl = avatarUrl
             )
+            val latestToday = today
+            currentTodayFlow.value = latestToday
+            selectedDateFlow.value = latestToday
         }
     }
 
     fun logoutToGuest() {
         viewModelScope.launch {
             userRepository.switchToGuest()
+            val latestToday = today
+            currentTodayFlow.value = latestToday
+            selectedDateFlow.value = latestToday
         }
     }
 

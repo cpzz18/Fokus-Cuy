@@ -81,6 +81,9 @@ fun LoginBottomSheet(
     var showValidationError by remember { mutableStateOf(false) }
     var isGoogleLoading by remember { mutableStateOf(false) }
     var googleErrorMessage by remember { mutableStateOf<String?>(null) }
+    var showLogoutConfirm by remember { mutableStateOf(false) }
+    var isLoggingOut by remember { mutableStateOf(false) }
+    val isGoogleAccount = !isGuest && currentUser?.authProvider == AuthProvider.GOOGLE_CAMPUS
 
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
@@ -249,7 +252,8 @@ fun LoginBottomSheet(
             OutlinedTextField(
                 value = emailInput,
                 onValueChange = { emailInput = it },
-                label = { Text("Email Kampus") },
+                enabled = !isGoogleAccount,
+                label = { Text(if (isGoogleAccount) "Email Google (terkunci)" else "Email Kampus") },
                 placeholder = { Text("nama@mahasiswa.ac.id") },
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
@@ -311,12 +315,14 @@ fun LoginBottomSheet(
                     if (nameInput.isBlank()) {
                         showValidationError = true
                     } else {
+                        val targetProvider = if (isGuest) AuthProvider.EMAIL else (currentUser?.authProvider ?: AuthProvider.EMAIL)
+                        val targetAvatar = if (isGuest) null else currentUser?.avatarUrl
                         onLoginSuccess(
                             nameInput,
                             emailInput,
                             campusInput,
-                            AuthProvider.EMAIL,
-                            null
+                            targetProvider,
+                            targetAvatar
                         )
                         onDismissRequest()
                     }
@@ -377,8 +383,7 @@ fun LoginBottomSheet(
                 ) {
                     PressableSurface(
                         onClick = {
-                            onLogout()
-                            onDismissRequest()
+                            if (!isLoggingOut) showLogoutConfirm = true
                         },
                         color = Q1Bg,
                         shape = RoundedCornerShape(50),
@@ -419,5 +424,22 @@ fun LoginBottomSheet(
                 }
             }
         }
+    }
+
+    if (showLogoutConfirm) {
+        LogoutConfirmDialog(
+            isLoggingOut = isLoggingOut,
+            onDismiss = { showLogoutConfirm = false },
+            onConfirm = {
+                isLoggingOut = true
+                coroutineScope.launch {
+                    GoogleAuthHelper.signOut(context)
+                    onLogout()
+                    isLoggingOut = false
+                    showLogoutConfirm = false
+                    onDismissRequest()
+                }
+            }
+        )
     }
 }

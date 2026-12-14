@@ -14,18 +14,28 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import com.example.fokus_cuy.BuildConfig
 import com.example.fokus_cuy.core.designsystem.component.PressableSurface
 import com.example.fokus_cuy.core.designsystem.theme.Custard
 import com.example.fokus_cuy.core.designsystem.theme.Espresso
@@ -57,9 +67,14 @@ fun AccountProfileBottomSheet(
     weeklyFocusMinutes: Int,
     onDismissRequest: () -> Unit,
     onOpenLogin: () -> Unit,
-    onLogout: () -> Unit
+    onLogout: () -> Unit,
+    onCheckUpdate: (() -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    var showLogoutConfirm by remember { mutableStateOf(false) }
+    var isLoggingOut by remember { mutableStateOf(false) }
     val isGuest = currentUser == null || currentUser.authProvider == AuthProvider.GUEST
     val displayName = currentUser?.name?.takeIf { it.isNotBlank() } ?: "Sobat Fokus"
     val initials = buildUserInitials(displayName)
@@ -245,8 +260,7 @@ fun AccountProfileBottomSheet(
 
                 PressableSurface(
                     onClick = {
-                        onLogout()
-                        onDismissRequest()
+                        if (!isLoggingOut) showLogoutConfirm = true
                     },
                     color = WarmWhite,
                     shape = RoundedCornerShape(50),
@@ -267,8 +281,98 @@ fun AccountProfileBottomSheet(
                     }
                 }
             }
+
+            if (onCheckUpdate != null) {
+                Spacer(modifier = Modifier.height(10.dp))
+
+                PressableSurface(
+                    onClick = {
+                        onDismissRequest()
+                        onCheckUpdate()
+                    },
+                    color = WarmWhite,
+                    shape = RoundedCornerShape(50),
+                    border = BorderStroke(1.dp, WarmBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(vertical = 11.dp)
+                    ) {
+                        Text(
+                            text = "Cek Pembaruan Aplikasi (v${BuildConfig.VERSION_NAME})",
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Umber
+                        )
+                    }
+                }
+            }
         }
     }
+
+    if (showLogoutConfirm) {
+        LogoutConfirmDialog(
+            isLoggingOut = isLoggingOut,
+            onDismiss = { showLogoutConfirm = false },
+            onConfirm = {
+                isLoggingOut = true
+                coroutineScope.launch {
+                    GoogleAuthHelper.signOut(context)
+                    onLogout()
+                    isLoggingOut = false
+                    showLogoutConfirm = false
+                    onDismissRequest()
+                }
+            }
+        )
+    }
+}
+
+@Composable
+internal fun LogoutConfirmDialog(
+    isLoggingOut: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = { if (!isLoggingOut) onDismiss() },
+        containerColor = Vanilla,
+        title = {
+            Text(
+                text = "Keluar ke Mode Tamu?",
+                fontWeight = FontWeight.Bold,
+                color = Espresso
+            )
+        },
+        text = {
+            Text(
+                text = "Data tugas, sesi fokus, dan statistik akun ini tetap tersimpan aman di perangkat.",
+                color = Umber
+            )
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !isLoggingOut,
+                onClick = onConfirm
+            ) {
+                Text(
+                    text = if (isLoggingOut) "Keluar..." else "Keluar",
+                    fontWeight = FontWeight.Bold,
+                    color = Q1Accent
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(
+                enabled = !isLoggingOut,
+                onClick = onDismiss
+            ) {
+                Text("Batal", color = Umber)
+            }
+        }
+    )
 }
 
 @Composable
