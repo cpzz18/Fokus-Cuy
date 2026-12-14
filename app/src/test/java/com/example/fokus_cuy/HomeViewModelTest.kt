@@ -245,6 +245,37 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun `logoutToGuest resets selectedDate to today and switches back to guest user`() = runTest {
+        val jan2025Millis = LocalDate.of(2025, 1, 1).atStartOfDay(ZoneId.of("UTC")).toInstant().toEpochMilli()
+        fakeUserRepo.upsertUser(
+            User(
+                id = "user_google",
+                name = "Nadia",
+                email = "nadia@kampus.ac.id",
+                authProvider = AuthProvider.GOOGLE_CAMPUS,
+                createdAt = jan2025Millis
+            )
+        )
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect()
+        }
+        advanceUntilIdle()
+
+        viewModel.selectDate(LocalDate.of(2025, 2, 10))
+        advanceUntilIdle()
+        assertEquals("2025-02-10", viewModel.uiState.value.selectedDate)
+
+        viewModel.logoutToGuest()
+        advanceUntilIdle()
+
+        val stateAfterLogout = viewModel.uiState.value
+        assertEquals(AuthProvider.GUEST, stateAfterLogout.currentUser?.authProvider)
+        assertEquals("Sobat Fokus", stateAfterLogout.userName)
+        assertEquals(today.toString(), stateAfterLogout.selectedDate)
+        assertTrue(stateAfterLogout.isViewingToday)
+    }
+
+    @Test
     fun `nextQuote advances index and wraps around properly`() = runTest {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             viewModel.uiState.collect()

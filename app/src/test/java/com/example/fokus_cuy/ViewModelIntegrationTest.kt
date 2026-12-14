@@ -332,5 +332,16 @@ class ViewModelIntegrationTest {
             statsVm.uiState.first { it.isViewingCurrentWeek }
         }
         assertEquals(0, backHome.weeklyTotalMinutes)
+
+        // Navigating to history week then logging out resets StatistikViewModel back to current week
+        statsVm.selectDate(LocalDate.of(2026, 11, 18))
+        withTimeout(5_000) {
+            statsVm.uiState.first { !it.isViewingCurrentWeek }
+        }
+        statsVm.logoutToGuest()
+        val guestWeekState = withTimeout(5_000) {
+            statsVm.uiState.first { it.currentUser?.authProvider == AuthProvider.GUEST && it.isViewingCurrentWeek }
+        }
+        assertTrue(guestWeekState.isViewingCurrentWeek)
     }
 }

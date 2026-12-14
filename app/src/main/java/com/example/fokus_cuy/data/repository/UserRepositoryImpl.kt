@@ -1,5 +1,6 @@
 package com.example.fokus_cuy.data.repository
 
+import androidx.room.withTransaction
 import com.example.fokus_cuy.data.local.AppDatabase
 import com.example.fokus_cuy.data.local.mapper.toDomainModel
 import com.example.fokus_cuy.data.local.mapper.toEntity
@@ -11,7 +12,7 @@ import kotlinx.coroutines.flow.map
 import java.time.Clock
 
 class UserRepositoryImpl(
-    database: AppDatabase,
+    private val database: AppDatabase,
     private val clock: Clock = Clock.systemDefaultZone()
 ) : UserRepository {
 
@@ -47,55 +48,59 @@ class UserRepositoryImpl(
         val cleanName = name.trim().ifBlank { "Mahasiswa Fokus" }.take(100)
         val cleanEmail = email?.trim()?.ifBlank { null }
         val cleanCampus = campus?.trim()?.ifBlank { null }
-        val baseNow = clock.millis()
-        val prevLogin = userDao.getCurrentUser()?.lastLoginAt ?: 0L
-        val loginTs = maxOf(baseNow, prevLogin + 1L)
+        return database.withTransaction {
+            val baseNow = clock.millis()
+            val prevLogin = userDao.getCurrentUser()?.lastLoginAt ?: 0L
+            val loginTs = maxOf(baseNow, prevLogin + 1L)
 
-        val accountId = buildAccountId(cleanEmail, cleanName)
-        val existing = userDao.getUserById(accountId)?.toDomainModel()
-        val user = if (existing != null) {
-            existing.copy(
-                name = cleanName,
-                email = cleanEmail ?: existing.email,
-                campus = cleanCampus ?: existing.campus,
-                avatarUrl = avatarUrl ?: existing.avatarUrl,
-                authProvider = provider,
-                lastLoginAt = loginTs,
-                updatedAt = baseNow
-            )
-        } else {
-            User(
-                id = accountId,
-                name = cleanName,
-                email = cleanEmail,
-                campus = cleanCampus,
-                avatarUrl = avatarUrl,
-                authProvider = provider,
-                targetDailyMinutes = 100,
-                soundFxEnabled = true,
-                lastLoginAt = loginTs,
-                createdAt = baseNow,
-                updatedAt = baseNow,
-                deletedAt = null
-            )
+            val accountId = buildAccountId(cleanEmail, cleanName)
+            val existing = userDao.getUserById(accountId)?.toDomainModel()
+            val user = if (existing != null) {
+                existing.copy(
+                    name = cleanName,
+                    email = cleanEmail ?: existing.email,
+                    campus = cleanCampus ?: existing.campus,
+                    avatarUrl = avatarUrl ?: existing.avatarUrl,
+                    authProvider = provider,
+                    lastLoginAt = loginTs,
+                    updatedAt = baseNow
+                )
+            } else {
+                User(
+                    id = accountId,
+                    name = cleanName,
+                    email = cleanEmail,
+                    campus = cleanCampus,
+                    avatarUrl = avatarUrl,
+                    authProvider = provider,
+                    targetDailyMinutes = 100,
+                    soundFxEnabled = true,
+                    lastLoginAt = loginTs,
+                    createdAt = baseNow,
+                    updatedAt = baseNow,
+                    deletedAt = null
+                )
+            }
+
+            userDao.upsertUser(user.toEntity())
+            user
         }
-
-        userDao.upsertUser(user.toEntity())
-        return user
     }
 
     override suspend fun switchToGuest(): User {
-        val baseNow = clock.millis()
-        val prevLogin = userDao.getCurrentUser()?.lastLoginAt ?: 0L
-        val loginTs = maxOf(baseNow, prevLogin + 1L)
-        val existingGuest = userDao.getUserById(GUEST_USER_ID)?.toDomainModel()
-        val guest = existingGuest?.copy(
-            lastLoginAt = loginTs,
-            updatedAt = baseNow
-        ) ?: createGuestUser(baseNow).copy(lastLoginAt = loginTs)
+        return database.withTransaction {
+            val baseNow = clock.millis()
+            val prevLogin = userDao.getCurrentUser()?.lastLoginAt ?: 0L
+            val loginTs = maxOf(baseNow, prevLogin + 1L)
+            val existingGuest = userDao.getUserById(GUEST_USER_ID)?.toDomainModel()
+            val guest = existingGuest?.copy(
+                lastLoginAt = loginTs,
+                updatedAt = baseNow
+            ) ?: createGuestUser(baseNow).copy(lastLoginAt = loginTs)
 
-        userDao.upsertUser(guest.toEntity())
-        return guest
+            userDao.upsertUser(guest.toEntity())
+            guest
+        }
     }
 
     private fun buildAccountId(email: String?, name: String): String {

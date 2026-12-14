@@ -4,9 +4,11 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.util.Log
+import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.ClearCredentialException
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
@@ -14,6 +16,7 @@ import com.example.fokus_cuy.BuildConfig
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
+import kotlinx.coroutines.CancellationException
 
 data class GoogleAccountProfile(
     val name: String,
@@ -95,6 +98,20 @@ object GoogleAuthHelper {
             Result.failure(
                 IllegalStateException("Gagal masuk dengan Google (${e.type}): ${e.errorMessage ?: e.message}")
             )
+        }
+    }
+
+    suspend fun signOut(context: Context) {
+        val activityContext = context.findActivity() ?: context
+        try {
+            CredentialManager.create(activityContext)
+                .clearCredentialState(ClearCredentialStateRequest())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ClearCredentialException) {
+            Log.w(TAG, "Failed to clear CredentialManager state", e)
+        } catch (e: Exception) {
+            Log.w(TAG, "Unexpected error clearing CredentialManager state", e)
         }
     }
 
