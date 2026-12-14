@@ -50,8 +50,15 @@ import com.example.fokus_cuy.core.designsystem.theme.Vanilla
 import com.example.fokus_cuy.core.designsystem.theme.WarmBorder
 import com.example.fokus_cuy.feature.fokus.FokusContent
 import com.example.fokus_cuy.feature.statistik.StatistikContent
+import android.widget.Toast
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
 import com.example.fokus_cuy.core.designsystem.component.FaqBottomSheet
 import com.example.fokus_cuy.core.designsystem.component.SyncDateOnResumeEffect
+import com.example.fokus_cuy.core.designsystem.component.UpdateAvailableDialog
+import com.example.fokus_cuy.data.remote.AppUpdateInfo
+import com.example.fokus_cuy.data.remote.AppUpdateManager
+import kotlinx.coroutines.launch
 import com.example.fokus_cuy.feature.auth.AccountProfileBottomSheet
 import com.example.fokus_cuy.feature.auth.LoginBottomSheet
 import com.example.fokus_cuy.feature.home.component.BottomNavBar
@@ -78,9 +85,19 @@ fun HomeScreen(
     var showLoginSheet by remember { mutableStateOf(false) }
     var showFaqSheet by remember { mutableStateOf(false) }
     var preferredFocusTaskId by remember { mutableStateOf<String?>(null) }
+    var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    var isDownloadingUpdate by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableStateOf(0) }
+    var updateError by remember { mutableStateOf<String?>(null) }
+
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
 
     SyncDateOnResumeEffect(onSync = viewModel::syncCurrentDateTime)
     LaunchedEffect(Unit) {
+        AppUpdateManager.checkForUpdate().onSuccess { info ->
+            if (info != null) availableUpdate = info
+        }
         while (true) {
             kotlinx.coroutines.delay(60_000L)
             viewModel.syncCurrentDateTime()
@@ -176,7 +193,26 @@ fun HomeScreen(
             weeklyFocusMinutes = uiState.weeklyFocusMinutes,
             onDismissRequest = { showProfileSheet = false },
             onOpenLogin = { showLoginSheet = true },
-            onLogout = viewModel::logoutToGuest
+            onLogout = {
+                preferredFocusTaskId = null
+                viewModel.logoutToGuest()
+            },
+            onCheckUpdate = {
+                coroutineScope.launch {
+                    AppUpdateManager.checkForUpdate()
+                        .onSuccess { info ->
+                            if (info != null) {
+                                updateError = null
+                                availableUpdate = info
+                            } else {
+                                Toast.makeText(context, "Aplikasi sudah versi terbaru.", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                        .onFailure {
+                            Toast.makeText(context, "Gagal mengecek pembaruan. Periksa koneksi internet.", Toast.LENGTH_SHORT).show()
+                        }
+                }
+            }
         )
     }
 
@@ -184,14 +220,47 @@ fun HomeScreen(
         LoginBottomSheet(
             currentUser = uiState.currentUser,
             onDismissRequest = { showLoginSheet = false },
-            onLoginSuccess = viewModel::loginStudent,
-            onLogout = viewModel::logoutToGuest
+            onLoginSuccess = { name, email, campus, provider, avatar ->
+                preferredFocusTaskId = null
+                viewModel.loginStudent(name, email, campus, provider, avatar)
+            },
+            onLogout = {
+                preferredFocusTaskId = null
+                viewModel.logoutToGuest()
+            }
         )
     }
 
     if (showFaqSheet) {
         FaqBottomSheet(
             onDismissRequest = { showFaqSheet = false }
+        )
+    }
+
+    val pendingUpdate = availableUpdate
+    if (pendingUpdate != null) {
+        UpdateAvailableDialog(
+            updateInfo = pendingUpdate,
+            isDownloading = isDownloadingUpdate,
+            downloadProgress = downloadProgress,
+            errorMessage = updateError,
+            onDismiss = { availableUpdate = null },
+            onInstallClick = {
+                isDownloadingUpdate = true
+                downloadProgress = 0
+                updateError = null
+                coroutineScope.launch {
+                    AppUpdateManager.downloadAndInstall(context, pendingUpdate) { pct ->
+                        downloadProgress = pct
+                    }.onSuccess {
+                        isDownloadingUpdate = false
+                        availableUpdate = null
+                    }.onFailure { err ->
+                        isDownloadingUpdate = false
+                        updateError = err.message ?: "Gagal mengunduh pembaruan."
+                    }
+                }
+            }
         )
     }
 }

@@ -15,6 +15,9 @@ val localProps = Properties().apply {
 val googleWebClientId: String = localProps.getProperty("GOOGLE_WEB_CLIENT_ID", "")
 val groqApiKey: String = localProps.getProperty("GROQ_API_KEY", "")
 val geminiApiKey: String = localProps.getProperty("GEMINI_API_KEY", "")
+val ciVersionCode: Int = System.getenv("APP_VERSION_CODE")?.toIntOrNull() ?: 1
+val ciVersionName: String = System.getenv("APP_VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.0.0"
+val releaseStoreFilePath: String? = System.getenv("RELEASE_STORE_FILE")?.takeIf { it.isNotBlank() }
 
 android {
     namespace = "com.example.fokus_cuy"
@@ -26,8 +29,8 @@ android {
         applicationId = "com.example.fokus_cuy"
         minSdk = 24
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = ciVersionCode
+        versionName = ciVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
@@ -35,8 +38,20 @@ android {
         buildConfigField("String", "GEMINI_API_KEY", "\"$geminiApiKey\"")
     }
 
+    signingConfigs {
+        if (releaseStoreFilePath != null && file(releaseStoreFilePath).exists()) {
+            create("release") {
+                storeFile = file(releaseStoreFilePath)
+                storePassword = System.getenv("RELEASE_STORE_PASSWORD")
+                keyAlias = System.getenv("RELEASE_KEY_ALIAS")
+                keyPassword = System.getenv("RELEASE_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             optimization {
                 enable = true
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
